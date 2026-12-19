@@ -1,0 +1,11 @@
+.DS_Store
+Thumbs.db
+.vercel
+.env
+.env.*
+node_modules/
+*.zip
+*.log
+# your original sample photos stay on your computer (they can carry GPS data); only the processed copy inside public/index.html is published
+samples/*
+!samples/README.md

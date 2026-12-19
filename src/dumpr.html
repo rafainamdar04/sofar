@@ -1,0 +1,901 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Dumpr</title>
+<meta name="claude:search" content="A mobile-first pixel-style photo dump video maker. Black pages with a film-style loading screen, then a choice of yearly dump (one box per month, 9:16) or monthly dump (calendar with weekdays, 16:9). Select photos from your gallery, they are sorted by date, and exported as a video inside a pixel window where each photo starts small, tilts and grows into its box in three beats. People pick the video colours, font and the interval between photos (0.1 to 1 second), preview it in a popup and download it.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<style>
+/* mobile first: base rules are the phone layout, min-width queries add the wider layouts */
+:root{--f:"Helvetica Neue",Helvetica,Arial,sans-serif;--line:#2c2c2c;--mute:#8a8a8a;--pink:#F00FA9;--violet:#A45BFF;color-scheme:dark}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{-webkit-text-size-adjust:100%}
+html{background:#000}
+html,body{margin:0;cursor:var(--cur,auto)}
+body{color:#fff;font:400 16px/1.45 var(--f);-webkit-font-smoothing:antialiased;min-height:100vh;min-height:100dvh;overflow-x:hidden}
+button{font:inherit;color:inherit;cursor:var(--cur2,pointer);background:none;border:0;padding:0;touch-action:manipulation}
+:focus-visible{outline:2px solid #fff;outline-offset:4px}
+[hidden]{display:none!important}
+img{image-rendering:pixelated}
+.art{image-rendering:auto}
+body::after{content:'';position:fixed;inset:-6%;pointer-events:none;z-index:-1;background:var(--ht) center/cover;opacity:.05;mix-blend-mode:screen;animation:drift 42s ease-in-out infinite alternate}
+@keyframes drift{to{transform:translate3d(-3%,-4%,0) scale(1.08)}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.act{display:inline-flex;align-items:center;min-height:44px;color:#fff;text-decoration:underline;text-decoration-color:transparent;text-underline-offset:5px;transition:text-decoration-color .2s,opacity .2s}
+.act:hover{text-decoration-color:#fff}
+.act:disabled{opacity:.35;cursor:var(--cur,default)}
+.top{max-width:1180px;margin:0 auto;padding:max(14px,env(safe-area-inset-top)) 18px 0}
+.brand{font-weight:500;letter-spacing:-.01em;min-height:44px;display:inline-flex;align-items:center;gap:8px;padding:0 6px;margin-left:-6px;transition:color .2s}
+.brand img{width:21px;height:auto;transition:transform .4s cubic-bezier(.3,1.6,.5,1)}
+.brand:hover img{transform:rotate(72deg) scale(1.15)}
+.brand:hover{color:var(--pink)}
+.view{min-height:calc(100dvh - 58px);padding:clamp(18px,5vw,34px) 18px calc(72px + env(safe-area-inset-bottom))}
+.fine{max-width:560px;margin:0 auto;padding:0 18px 26px;color:var(--mute);font-size:12px;line-height:1.55}
+.fine h2{font:500 14px/1.4 var(--f);color:#fff;margin:0 0 10px}
+.fine ul{margin:0;padding:0;list-style:none;display:grid;gap:5px}
+.fine li{padding-left:15px;position:relative}
+.fine li::before{content:'';position:absolute;left:0;top:.6em;width:5px;height:5px;background:var(--mute)}
+.foot-line{color:var(--mute);font-size:13px;text-align:center;padding:0 18px calc(34px + env(safe-area-inset-bottom));margin:0}
+.note{color:var(--mute);font-size:13px;margin:10px 0 0;min-height:20px;display:flex;align-items:center;gap:8px}
+.note .nb{height:14px;width:auto}
+.pbar{display:flex;gap:4px;padding:5px;border:3px solid #fff;width:100%}
+.pbar i{flex:1;height:16px}
+.pbar i.on{background:#fff}
+@media (min-width:760px){.top{padding-top:22px;padding-inline:28px}.view{padding:34px 28px 88px}.note{font-size:12px}}
+</style>
+</head>
+<body>
+
+<style>
+#loader{position:fixed;inset:0;z-index:100;background:#000;display:grid;place-items:center;clip-path:inset(0 0 0 0);cursor:var(--cur2,pointer)}
+#loader.out{clip-path:inset(50% 0 50% 0);transition:clip-path .7s cubic-bezier(.7,0,.3,1)}
+#grain{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated;opacity:.55;pointer-events:none}
+#scratch{position:absolute;top:0;bottom:0;width:1px;background:rgba(255,255,255,.35);pointer-events:none}
+.lw{position:relative;display:flex;flex-direction:column;align-items:center;gap:30px}
+#ltitle{font:500 clamp(40px,14vw,84px)/1 var(--f);letter-spacing:.18em;margin-right:-.18em;display:flex}
+#ltitle span{opacity:0}
+#lbox{width:min(340px,76vw);display:flex;flex-direction:column;gap:14px;align-items:flex-start}
+#lpx{height:21px;width:auto}
+</style>
+<div id="loader" aria-label="loading"><canvas id="grain" width="256" height="256"></canvas><div id="scratch"></div>
+  <div class="lw"><div id="ltitle"></div><div id="lbox"><div class="pbar" id="lbar"></div></div></div>
+</div>
+
+<header class="top"><button class="brand" id="brand"><img class="art" id="bmark" alt="">dumpr</button></header>
+<div id="fx" style="position:fixed;inset:0;pointer-events:none;z-index:70;overflow:hidden"></div>
+
+<style>
+#home{display:flex;flex-direction:column;align-items:center;text-align:center;gap:clamp(30px,6vw,46px);max-width:1000px;margin:0 auto;padding-top:clamp(10px,5vw,40px)}
+.hl,.pw{position:relative;width:100%;display:flex;flex-direction:column;align-items:center}
+.hl{z-index:2}.pw{z-index:1}
+#home h1,.opts{position:relative;z-index:1}
+#home h1{font:500 clamp(38px,10.5vw,76px)/1.04 var(--f);letter-spacing:-.045em;margin:0 0 clamp(34px,8vw,52px);max-width:14ch}
+.opts{--hsw:clamp(22px,6.4vw,44px);position:relative;width:100%;display:flex;justify-content:center;align-items:center;gap:clamp(14px,4.2vw,46px);flex-wrap:nowrap;padding-inline:calc(var(--hsw) + 6px)}
+.star.hs{top:50%;--ty:-50%;--w:var(--hsw)}
+.hs1{left:0}.hs2{right:0}
+.opt{font-size:clamp(19px,5.4vw,25px);letter-spacing:-.02em;min-height:52px;transition:color .18s,text-decoration-color .18s}
+.opt:hover,.opt:focus-visible{text-decoration-color:currentColor}
+.opt[data-go=yearly]:hover{color:var(--pink)}
+.opt[data-go=monthly]:hover{color:var(--violet)}
+.demo{position:relative;display:block;width:calc(100% - 2 * var(--lane));max-width:780px;margin:0 auto;height:min(42dvh,330px)}
+.demo canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block}
+.pw{--lane:58px;position:relative;padding:38px 0 34px}
+.v1{--w:50px;left:2px;top:2%}
+.v2{--w:34px;right:8px;top:8%}
+.v3{--w:41px;right:2px;bottom:4%}
+.v4{--w:30px;left:10px;bottom:10%}
+.star{position:absolute;width:var(--w,54px);flex:none;display:block;transform:translateY(var(--ty,0)) rotate(var(--r,0deg));transition:transform .3s cubic-bezier(.3,1.6,.5,1)}
+.star img{width:100%;height:auto;display:block}
+.star:hover{transform:translateY(var(--ty,0)) rotate(calc(var(--r,0deg) + 16deg))}
+.star:active{transform:translateY(var(--ty,0)) rotate(calc(var(--r,0deg) + 40deg))}
+.star.gone{opacity:0;transform:translateY(var(--ty,0)) rotate(calc(var(--r,0deg) + 180deg)) scale(.2);transition:opacity .35s,transform .45s}
+
+#fx img{position:absolute;left:0;top:0;display:block}
+#fx .bit{width:18px}
+#fx .pop{width:86px}
+@media (min-width:700px){
+  #home h1{max-width:none}
+    .demo{height:min(56dvh,440px)}
+  .opts{--hsw:clamp(42px,4.8vw,60px);padding-inline:0}
+  .star.hs{position:static;--ty:0}
+  .pw{--lane:82px;padding:0}
+  .v1{--w:70px;left:4px;top:12%}
+  .v2{--w:44px;right:14px;top:2%}
+  .v3{--w:54px;right:8px;bottom:8%}
+  .v4{--w:40px;left:10px;bottom:2%}
+}
+</style>
+<main id="home" class="view" hidden>
+  <div class="hl">
+    <h1>photo dumps, made easy</h1>
+    <div class="opts">
+      <button class="star hs hs1" style="--r:-18deg" aria-label="star"><img class="art" alt=""></button>
+      <button class="opt act" data-go="yearly">yearly dump</button>
+      <button class="opt act" data-go="monthly">monthly dump</button>
+      <button class="star hs hs2" style="--r:16deg" aria-label="star"><img class="art" alt=""></button>
+    </div>
+      </div>
+  <div class="pw">
+    <button class="demo" id="demoBtn" aria-label="show another look"><canvas id="demo" width="540" height="960"></canvas></button>
+    <button class="star v1" style="--r:-15deg" aria-label="star"><img class="art" alt=""></button>
+    <button class="star v2" style="--r:20deg" aria-label="star"><img class="art" alt=""></button>
+    <button class="star v3" style="--r:-8deg" aria-label="star"><img class="art" alt=""></button>
+    <button class="star v4" style="--r:28deg" aria-label="star"><img class="art" alt=""></button>
+    
+  </div>
+</main>
+
+<style>
+.wrap{max-width:960px;margin:0 auto}
+#yearly .wrap{max-width:440px}
+.ygrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--line)}
+.yc{position:relative;background:#000;aspect-ratio:320/341;container-type:inline-size}
+.ml{position:absolute;left:5%;top:4.4%;font-size:max(11px,10.6cqw);line-height:1;font-weight:500}
+.yb{position:absolute;left:5%;right:5%;top:18.8%;bottom:4.7%;overflow:hidden}
+.yb img{width:100%;height:100%;object-fit:cover;display:block;image-rendering:auto}
+.yb.ph{background:var(--plus1) center/28px no-repeat;image-rendering:pixelated;cursor:var(--cur2,pointer)}
+.yb.ph:hover{background-image:var(--plus2)}
+.acts{display:flex;gap:26px;margin-top:20px;flex-wrap:wrap;align-items:center}
+.cue{width:60px;height:auto;margin-left:-4px;animation:bob 1.9s ease-in-out infinite;pointer-events:none}
+@keyframes bob{50%{transform:translateX(-8px)}}
+.acts.has .cue{display:none}
+.yb:not(.ph),.cell[role=button]{cursor:var(--cur2,pointer)}
+.sel{outline:2px solid #fff;outline-offset:-2px}
+.back{margin:-6px 0 6px -4px;padding-right:12px;color:var(--mute)}.back:hover{color:#fff}
+.mhead{display:flex;align-items:center;gap:6px;margin-bottom:14px}
+.mhead strong{font:500 clamp(36px,11vw,56px)/1 var(--f);letter-spacing:-.03em;min-width:3ch;text-align:center}
+.mhead button{color:var(--mute);font-size:30px;line-height:1;width:44px;height:44px;transition:color .2s}
+.mhead button:hover{color:#fff}
+.mhead button:disabled{color:#3a3a3a;cursor:var(--cur,default)}
+.wk,.mgrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}
+.wk span{font-size:clamp(11px,2.6vw,12px);color:var(--mute);padding:0 0 8px 3px;white-space:nowrap;overflow:hidden}
+.mgrid{gap:1px;background:var(--line)}
+.cell{position:relative;background:#000;aspect-ratio:197/142;overflow:hidden}
+.cell img{position:absolute;inset:2px;width:calc(100% - 4px);height:calc(100% - 4px);object-fit:cover;display:block;image-rendering:auto}
+.mgrid .n{position:absolute;top:3px;left:4px;font-size:11px;color:var(--mute)}
+#monthly .wrap{max-width:820px}
+/* customize (video only) */
+.cust{margin-top:40px;display:grid;gap:26px}
+.cprev{display:block;background:#000;box-shadow:0 0 0 1px var(--line);max-width:100%;height:auto}
+.cprev.yearly{width:min(190px,52vw);aspect-ratio:9/16}
+.cprev.monthly{width:min(100%,380px);aspect-ratio:16/9}
+.copts{display:grid;gap:20px}
+.ct{color:var(--mute);font-size:13px}
+.crow{display:grid;gap:8px}
+.crow label{color:var(--mute);font-size:13px}
+.crow>span{display:flex;gap:12px 14px;align-items:center;flex-wrap:wrap}
+.crow>span[data-k=font]{gap:10px;justify-content:space-between}
+.sw{width:38px;height:38px;display:block;box-shadow:0 0 0 1px #3a3a3a}
+.sw.on{box-shadow:0 0 0 2px #000,0 0 0 4px #fff}
+.fb{display:block;min-height:44px;padding:8px 2px 0;opacity:.5;transition:opacity .2s}
+.fb canvas{display:block;image-rendering:pixelated}
+.fb:hover,.fb.on{opacity:1}
+.fb.on::after{content:'';display:block;height:2px;background:#fff;margin-top:5px}
+.iv{width:100%}
+.iv input{flex:1;min-width:0}
+.iv output{min-width:3.2ch;font-size:14px}
+input[type=range]{-webkit-appearance:none;appearance:none;height:44px;background:transparent;margin:0;cursor:var(--cur2,pointer)}
+input[type=range]::-webkit-slider-runnable-track{height:2px;background:#555}
+input[type=range]::-moz-range-track{height:2px;background:#555}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;margin-top:-9px;background:#fff;border:3px solid #000;box-shadow:0 0 0 2px #fff;border-radius:0}
+input[type=range]::-moz-range-thumb{width:14px;height:14px;background:#fff;border:3px solid #000;box-shadow:0 0 0 2px #fff;border-radius:0}
+@media (min-width:600px){
+  .acts{margin-top:28px}.mgrid .n{top:6px;left:8px;font-size:11px}.wk span{padding-left:6px}
+  #monthly .cust{grid-template-columns:minmax(0,340px) 1fr;gap:28px;align-items:start}
+  #monthly .crow{grid-template-columns:84px 1fr;align-items:center}
+  #yearly .crow{grid-template-columns:96px 1fr;align-items:center}
+  .sw{width:26px;height:26px}
+}
+@media (min-width:600px) and (hover:hover) and (pointer:fine){.fb{min-height:36px}}
+@media (min-width:760px) and (hover:hover) and (pointer:fine){.wc{width:36px;height:36px}}
+@media (min-width:900px){
+  #yearly .wrap{--yw:440px;max-width:1040px;display:grid;grid-template-columns:var(--yw) minmax(0,1fr);column-gap:56px;align-items:start}
+  #yearly .wrap>:not(.cust){grid-column:1}
+  #yearly .cust{grid-column:2;grid-row:1/span 5;margin-top:0;align-self:center}
+  #yearly .note,#monthly .note{min-height:40px;align-items:flex-start}
+}
+@media (min-width:900px) and (min-height:720px){#yearly .wrap{--yw:min(440px,calc((100dvh - 240px)/1.55))}}
+@media (min-width:1100px){#yearly .cust{grid-template-columns:auto minmax(0,1fr);gap:32px}}
+@media (min-width:1000px){
+  #monthly .wrap{max-width:1120px;display:grid;grid-template-columns:clamp(520px,48vw,660px) minmax(0,1fr);column-gap:48px;align-items:start}
+  #monthly .wrap>:not(.cust){grid-column:1}
+  #monthly .cust{grid-column:2;grid-row:1/span 6;margin-top:0;align-self:center;grid-template-columns:minmax(0,1fr)}
+  #monthly .cprev.monthly{width:min(100%,420px)}
+}
+</style>
+<main id="yearly" class="view" hidden>
+  <div class="wrap">
+    <button class="act back" data-go="home">‹ back</button>
+    <div class="mhead"><button id="y-prev" aria-label="previous year">‹</button><strong id="y-label"></strong><button id="y-next" aria-label="next year">›</button></div>
+    <div class="ygrid" id="ygrid"></div>
+    <div class="acts"><button class="act" data-pick>select photos</button><img class="cue art" alt=""><button class="act" id="y-export" hidden>export video</button><button class="act" id="y-rp" hidden>replace photo</button><button class="act" id="y-rm" hidden>delete photo</button></div>
+    <p class="note" id="y-note"></p>
+    <div class="cust" id="cust-y"></div>
+  </div>
+</main>
+
+<main id="monthly" class="view" hidden>
+  <div class="wrap">
+    <button class="act back" data-go="home">‹ back</button>
+    <div class="mhead"><button id="m-prev" aria-label="previous month">‹</button><strong id="m-label"></strong><button id="m-next" aria-label="next month">›</button></div>
+    <div class="wk" id="wk"></div>
+    <div class="mgrid" id="mgrid"></div>
+    <div class="acts"><button class="act" data-pick>select photos</button><img class="cue art" alt=""><button class="act" id="m-export" hidden>export video</button><button class="act" id="m-rp" hidden>replace photo</button><button class="act" id="m-rm" hidden>delete photo</button></div>
+    <p class="note" id="m-note"></p>
+    <div class="cust" id="cust-m"></div>
+  </div>
+</main>
+
+<style>
+#modal{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.92);display:flex;flex-direction:column;padding:8px 8px 0;overflow:auto}
+.mwrap{flex:1;display:grid;place-items:center;min-height:0}
+.mfoot{padding:8px 18px calc(12px + env(safe-area-inset-bottom))!important;flex:none;line-height:1.5}
+.win{--sw:min(calc(100vw - 54px),calc((100vh - 300px) * .5625),400px);--sw:min(calc(100vw - 54px),calc((100dvh - 300px) * .5625),400px);background:#000;border:2px solid #fff;max-width:100%}
+.win.land{--sw:min(calc(100vw - 54px),760px)}
+.bar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 8px 6px 12px;border-bottom:2px solid #fff}
+.ttl{font-size:13px;letter-spacing:.02em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wcs{display:flex;gap:8px}
+.wc{width:44px;height:44px;border:2px solid #fff;box-shadow:3px 3px 0 #fff;display:grid;place-items:center;margin:0 3px 3px 0}
+.wc img{width:21px;height:21px}
+.wc:hover{background:#fff}.wc:hover img{filter:invert(1)}
+.mb{padding:12px;display:flex;flex-direction:column;align-items:center;gap:10px}
+.stage{width:var(--sw);aspect-ratio:var(--ar,9/16);background:#000;position:relative;box-shadow:0 0 0 1px var(--line)}
+.stage canvas,.stage video{width:100%;height:100%;display:block;object-fit:contain}
+.foot{width:var(--sw);min-width:230px;display:flex;flex-direction:column;gap:6px}
+#mld{display:flex;flex-direction:column;gap:10px}
+#mtx{height:14px;width:auto;align-self:flex-start}
+.warn{display:flex;align-items:center;gap:8px;margin:2px 0 0;font-size:13px;line-height:1.3}
+.warn img{height:14px;width:auto;flex:none}
+#mnote{color:var(--mute);font-size:12px;min-height:16px}
+.foot .acts{margin:0}
+.foot .act{min-width:44px;justify-content:center}
+@media (min-width:760px){
+  #modal{padding:16px}
+  .win{--sw:min(calc((100vh - 310px) * .5625),440px);--sw:min(calc((100dvh - 310px) * .5625),440px)}
+  .win.land{--sw:min(76vw,760px)}
+  .mb{padding:16px;gap:14px}.wc img{width:21px;height:21px}
+}
+@media (max-height:520px) and (orientation:landscape){
+  .mfoot{display:none}
+  .win:not(.land){--sw:min(calc((100dvh - 130px) * .5625),260px)}
+  .win:not(.land) .mb{flex-direction:row;align-items:center;justify-content:center;gap:18px}
+  .win:not(.land) .foot{width:auto;min-width:0;max-width:240px;flex:1}
+}
+</style>
+<div id="modal" hidden>
+  <div class="mwrap"><div class="win" role="dialog" aria-label="export video">
+    <div class="bar"><span class="ttl" id="mttl">dump</span>
+      <span class="wcs"><button class="wc" data-wc="x" aria-label="close"><img alt=""></button></span></div>
+    <div class="mb">
+      <div class="stage"><canvas id="rc" width="1080" height="1920"></canvas><video id="out" loop muted playsinline hidden></video></div>
+      <div class="foot">
+        <div id="mld"><img id="mtx" alt="loading"><div class="pbar" id="mbar"></div><p class="warn"><img id="mbang" alt="">keep this tab open</p></div>
+        <div id="mnote"></div>
+        <div class="acts"><button class="act" id="dl" disabled>download</button><button class="act" id="close">close</button></div>
+      </div>
+    </div>
+  </div></div>
+  <p class="foot-line mfoot">your photos never leave your device<br>made with love by rafa</p>
+</div>
+
+<main id="stats" class="view" hidden>
+  <div class="wrap" style="max-width:620px">
+    <h2 class="sh">who's been here</h2>
+    <p class="note" id="st-note">loading…</p>
+    <dl class="sg" id="st-grid"></dl>
+    <p class="note" id="st-foot"></p>
+  </div>
+</main>
+
+<style>
+.sh{font:500 clamp(28px,8vw,40px)/1.05 var(--f);letter-spacing:-.03em;margin:0 0 18px}
+.sg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 18px;margin:26px 0 0}
+.sg div{min-width:0}
+.sg dt{color:var(--mute);font-size:13px;margin-bottom:5px}
+.sg dd{margin:0;font:500 clamp(26px,7vw,34px)/1 var(--f);letter-spacing:-.02em}
+#st-foot{margin-top:30px;max-width:46ch;display:block;line-height:1.5}
+@media (min-width:600px){.sg{grid-template-columns:repeat(3,minmax(0,1fr));gap:28px 22px}}
+</style>
+
+<footer class="fine">
+  <h2>your photos never leave your device.</h2>
+  <ul>
+    <li>no uploads, no accounts. it all happens in your browser.</li>
+    <li>dates are read on your device. the video carries no location.</li>
+    <li>nothing is saved. close the tab and your picks are gone.</li>
+    <li>__ANALYTICS_NOTE__</li>
+  </ul>
+</footer>
+<p class="foot-line" id="exp-count" style="padding-bottom:6px" hidden></p>
+<p class="foot-line">made with love by rafa</p>
+
+<input type="file" id="files" accept="image/*" multiple hidden>
+<input type="file" id="rep" accept="image/*" hidden>
+
+<script>
+(() => {
+const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const WD = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+const $ = s => document.querySelector(s);
+const now = new Date();
+const MINY = 2026, TODAY = new Date();
+const S = { photos: [], year: now.getFullYear(), month: { y: now.getFullYear(), m: now.getMonth() }, view: 'home' };
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+/* cut-out hand-drawn art (stars, sparkle, arrow, halftone), embedded as data URIs */
+const ART = __ART__;
+
+/* ---------- pixel sprites for the site: tiny bitmaps drawn as crisp svg ---------- */
+function svgURL(rows, map, s = 1) {
+  let r = ''; const w = Math.max(...rows.map(x => x.length)), h = rows.length;
+  rows.forEach((row, y) => { for (let x = 0; x < row.length; x++) { const c = map[row[x]]; if (c) r += '<rect x="' + x + '" y="' + y + '" width="1" height="1" fill="' + c + '"/>'; } });
+  return 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="' + w * s + '" height="' + h * s + '" viewBox="0 0 ' + w + ' ' + h + '" shape-rendering="crispEdges">' + r + '</svg>');
+}
+const ARROW = ['#', '##', '#g#', '#gg#', '#ggg#', '#gggg#', '#ggggg#', '#gggggg#', '#ggggggg#', '#gggggggg#', '#ggggg#####', '#gg#gg#', '#g# #gg#', '## #gg#', '#   #gg#', '     #gg#', '      ##'].map(r => r.replace(/g/g, 'w'));
+function starRows(n, thick, filled) {
+  const R = n / 2 - .2, r = R * .46, cx = n / 2, cy = n / 2 + 1, P = [];
+  for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, d = i % 2 ? r : R; P.push([cx + d * Math.cos(a), cy + d * Math.sin(a)]); }
+  const inside = (x, y) => { let c = false; for (let i = 0, j = 9; i < 10; j = i++) { const [xi, yi] = P[i], [xj, yj] = P[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; };
+  const F = []; for (let y = 0; y < n; y++) { F[y] = []; for (let x = 0; x < n; x++) F[y][x] = inside(x + .5, y + .5); }
+  const rows = []; for (let y = 0; y < n; y++) { let s = ''; for (let x = 0; x < n; x++) { let on = F[y][x]; if (on && !filled) { let all = true; for (let dy = -thick; dy <= thick && all; dy++) for (let dx = -thick; dx <= thick; dx++) { const yy = y + dy, xx = x + dx; if (yy < 0 || xx < 0 || yy >= n || xx >= n || !F[yy][xx]) { all = false; break; } } if (all) on = false; } s += on ? '#' : '.'; } rows.push(s); }
+  return rows;
+}
+const BANG = (() => { const g = ['####', '####', '####', '####', '.##.', '.##.', '.##.', '....', '.##.', '.##.'], rows = []; for (let y = 0; y < 11; y++) { let s = ''; for (let x = 0; x < 10; x++) { const a = x < 4 ? g[y] && g[y][x] : '.', b = x >= 6 ? (g[y - 1] || '')[x - 6] : '.'; s += (a === '#' || b === '#') ? '#' : '.'; } rows.push(s); } return rows; })();
+const PF = { L: ['#....', '#....', '#....', '#....', '#....', '#....', '#####'], O: ['.###.', '#...#', '#...#', '#...#', '#...#', '#...#', '.###.'], A: ['.###.', '#...#', '#...#', '#####', '#...#', '#...#', '#...#'], D: ['####.', '#...#', '#...#', '#...#', '#...#', '#...#', '####.'], I: ['###', '.#.', '.#.', '.#.', '.#.', '.#.', '###'], N: ['#...#', '##..#', '#.#.#', '#.#.#', '#..##', '#...#', '#...#'], G: ['.####', '#....', '#....', '#.###', '#...#', '#...#', '.###.'], '.': ['.', '.', '.', '.', '.', '.', '#'] };
+function pixText(s, sc) { const rows = Array(7).fill(''); [...s].forEach((ch, i) => { for (let y = 0; y < 7; y++) rows[y] += PF[ch][y] + (i < s.length - 1 ? '.' : ''); }); return svgURL(rows, { '#': '#fff' }, sc); }
+const WCG = {
+  min: ['.......', '.......', '.......', '.......', '.......', '.#####.', '.#####.'],
+  max: ['#######', '#######', '#.....#', '#.....#', '#.....#', '#.....#', '#######'],
+  x: ['##...##', '.##.##.', '..###..', '...#...', '..###..', '.##.##.', '##...##']
+};
+const PLUS = ['...#...', '...#...', '...#...', '#######', '...#...', '...#...', '...#...'];
+const SPR = {
+  arrow: svgURL(ARROW, { '#': '#000', w: '#fff' }, 2),
+  arrowInv: svgURL(ARROW, { '#': '#fff', w: '#000' }, 2),
+  arrowIcon: svgURL(ARROW, { '#': '#000', w: '#fff' }, 2),
+  starO: svgURL(starRows(21, 2, false), { '#': '#fff' }, 1),
+  starF: svgURL(starRows(21, 2, true), { '#': '#fff' }, 1),
+  bang: svgURL(BANG, { '#': '#fff' }, 5), bangS: svgURL(BANG, { '#': '#fff' }, 2),
+  plus1: svgURL(PLUS, { '#': '#303030' }, 4), plus2: svgURL(PLUS, { '#': '#fff' }, 4)
+};
+{
+  const r = document.documentElement.style;
+  r.setProperty('--cur', 'url("' + SPR.arrow + '") 0 0, auto'); r.setProperty('--cur2', 'url("' + SPR.arrowInv + '") 0 0, pointer');
+  r.setProperty('--plus1', 'url("' + SPR.plus1 + '")'); r.setProperty('--plus2', 'url("' + SPR.plus2 + '")');
+  const ST_K = ['st0', 'st1', 'st2', 'st3', 'st4'];
+  document.querySelectorAll('.star img').forEach((i, k) => i.src = ART[ST_K[k % 5]]);
+  document.querySelectorAll('.cue').forEach(i => i.src = ART.ar);
+  $('#bmark').src = ART.so;
+  document.documentElement.style.setProperty('--ht', 'url("' + ART.ht + '")');
+  document.querySelectorAll('.wc').forEach(b => b.querySelector('img').src = svgURL(WCG[b.dataset.wc], { '#': '#fff' }, 3));
+  const bar = (el, n) => { for (let i = 0; i < n; i++) el.append(document.createElement('i')); };
+  bar($('#lbar'), 18); bar($('#mbar'), 18);
+  $('#mtx').src = pixText('LOADING...', 2); $('#mbang').src = SPR.bangS;
+}
+const setBar = (el, f) => { const k = Math.round(clamp(f) * el.children.length); [...el.children].forEach((c, i) => c.classList.toggle('on', i < k)); };
+
+/* click a star: it pops into pixels */
+const fx = $('#fx');
+function burst(x, y) {
+  const ps = [];
+  for (let i = 0; i < 11; i++) {
+    const a = Math.random() * Math.PI * 2, sp = 100 + Math.random() * 190, el = document.createElement('img');
+    el.src = ART['st' + (i % 5)]; el.className = 'bit art'; el.alt = ''; el.style.width = (11 + Math.random() * 11) + 'px'; fx.append(el);
+    ps.push({ el, x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 150, r: 0, vr: (Math.random() - .5) * 900 });
+  }
+  const b = document.createElement('img'); b.src = ART.sp; b.className = 'pop art'; b.alt = '';
+  b.style.left = (x - 43) + 'px'; b.style.top = (y - 74) + 'px'; fx.append(b);
+  let last = performance.now(), life = 0;
+  const tick = t => {
+    const dt = Math.min(.05, (t - last) / 1000); last = t; life += dt;
+    ps.forEach(p => { p.vy += 540 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.r += p.vr * dt; p.el.style.transform = 'translate(' + p.x.toFixed(1) + 'px,' + p.y.toFixed(1) + 'px) rotate(' + p.r.toFixed(0) + 'deg)'; p.el.style.opacity = Math.max(0, 1 - life / .9); });
+    b.style.transform = 'scale(' + (.5 + life * 2.1) + ') rotate(' + (life * 54).toFixed(0) + 'deg)'; b.style.opacity = Math.max(0, 1 - life / .55);
+    if (life < .95) requestAnimationFrame(tick); else { ps.forEach(p => p.el.remove()); b.remove(); }
+  };
+  requestAnimationFrame(tick);
+}
+document.querySelectorAll('.star').forEach(s => s.onclick = () => { if (s.classList.contains('gone')) return; const r = s.getBoundingClientRect(); burst(r.left + r.width / 2, r.top + r.height / 2); s.classList.add('gone'); setTimeout(() => s.classList.remove('gone'), 1100); });
+
+/* ---------- EXIF date (JPEG) ---------- */
+async function exifDate(file) {
+  try {
+    const v = new DataView(await file.slice(0, 262144).arrayBuffer());
+    if (v.getUint16(0) !== 0xFFD8) return null;
+    let off = 2;
+    while (off < v.byteLength - 4) {
+      const marker = v.getUint16(off); off += 2;
+      if ((marker & 0xFF00) !== 0xFF00) break;
+      const len = v.getUint16(off);
+      if (marker === 0xFFE1 && v.getUint32(off + 2) === 0x45786966) {
+        const t = off + 8, le = v.getUint16(t) === 0x4949;
+        const u16 = o => v.getUint16(o, le), u32 = o => v.getUint32(o, le);
+        const read = (ifd, tags) => {
+          const out = {}, n = u16(ifd);
+          for (let i = 0; i < n; i++) {
+            const e = ifd + 2 + i * 12, tag = u16(e);
+            if (!tags.includes(tag)) continue;
+            const type = u16(e + 2), cnt = u32(e + 4);
+            if (type === 2) {
+              const p = cnt > 4 ? t + u32(e + 8) : e + 8; let s = '';
+              for (let k = 0; k < cnt - 1; k++) s += String.fromCharCode(v.getUint8(p + k));
+              out[tag] = s;
+            } else out[tag] = u32(e + 8);
+          }
+          return out;
+        };
+        const a = read(t + u32(t + 4), [0x0132, 0x8769]);
+        let s = a[0x0132];
+        if (a[0x8769]) { const b = read(t + a[0x8769], [0x9003]); if (b[0x9003]) s = b[0x9003]; }
+        const m = s && s.match(/(\d{4}):(\d\d):(\d\d) (\d\d):(\d\d):(\d\d)/);
+        return m ? new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +m[6]) : null;
+      }
+      off += len;
+    }
+  } catch (e) {}
+  return null;
+}
+
+/* ---------- photos ---------- */
+function shrink(src, w, h, max) {
+  const s = Math.min(1, max / Math.max(w, h)), c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(w * s)); c.height = Math.max(1, Math.round(h * s));
+  const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(src, 0, 0, c.width, c.height); return c;
+}
+function makePhoto(c, date) { return { c, date, thumb: shrink(c, c.width, c.height, 260).toDataURL('image/jpeg', .74) }; }
+async function loadPhoto(file) {
+  const [date, bmp] = await Promise.all([exifDate(file), createImageBitmap(file, { imageOrientation: 'from-image' })]);
+  const c = shrink(bmp, bmp.width, bmp.height, 600); bmp.close();
+  return makePhoto(c, date || new Date(file.lastModified));
+}
+const note = (t, warn) => { const n = S.view === 'monthly' ? $('#m-note') : $('#y-note'); if (!n) return; n.textContent = ''; if (warn && t) { const i = new Image(); i.src = SPR.bangS; i.className = 'nb'; i.alt = ''; n.append(i); } n.append(t || ''); };
+async function addFiles(list) {
+  const files = [...list].filter(f => f.type.startsWith('image/') || /\.(jpe?g|png|webp|heic|heif)$/i.test(f.name));
+  if (!files.length) return;
+  let done = 0, bad = 0; const q = files.slice(), out = [];
+  note('reading 0/' + files.length);
+  const worker = async () => { while (q.length) { try { out.push(await loadPhoto(q.shift())); } catch (e) { bad++; } note('reading ' + (++done) + '/' + files.length); } };
+  await Promise.all([worker(), worker(), worker()]);
+  S.photos.push(...out); S.photos.sort((a, b) => a.date - b.date);
+  const ym = {}, mo = {};
+  S.photos.forEach(p => { const y = p.date.getFullYear(), k = y * 12 + p.date.getMonth(); ym[y] = (ym[y] || 0) + 1; mo[k] = (mo[k] || 0) + 1; });
+  const cy = TODAY.getFullYear(), ck = cy * 12 + TODAY.getMonth();
+  const ys = Object.keys(ym).filter(y => +y >= MINY && +y <= cy).sort((a, b) => ym[a] - ym[b] || a - b); if (ys.length) S.year = +ys.pop();
+  const ks = Object.keys(mo).map(Number).filter(k => k >= MINY * 12 && k <= ck).sort((a, b) => mo[a] - mo[b] || a - b); if (ks.length) { const k = ks.pop(); S.month = { y: Math.floor(k / 12), m: k % 12 }; }
+  renderPage(); if (bad) note(bad + ' skipped, this browser can’t open that format', true);
+}
+
+/* ---------- video: colours, fonts, interval (these only change the exported video) ---------- */
+const PAL = [['Black', '#000000'], ['Hot pink', '#F00FA9'], ['Violet', '#7300ED'], ['Lime', '#B7E44B'], ['Periwinkle', '#BFD0EE']];
+const FONTS = {
+  turbo: { n: 'Turbo', up: true, sx: 1.35, sk: -.3, f: '900 {B}px "Arial Black",Impact,"Helvetica Neue",Arial,sans-serif' },
+  bubble: { n: 'Bubble', up: true, bmp: 'bubble' },
+  shadow: { n: 'Shadow', up: true, bmp: 'shadow' },
+  script: { n: 'Script', f: 'italic 700 {B}px "Snell Roundhand","Apple Chancery","Segoe Script","Brush Script MT","Lucida Handwriting",cursive' },
+  clean: { n: 'Helvetica', f: '700 {B}px "Helvetica Neue",Helvetica,Arial,sans-serif' }
+};
+const ST = { bg: '#000000', fg: '#BFD0EE', font: 'bubble', step: .5 };
+const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+
+// 5x7 pixel letters. the Bubble and Shadow fonts are built from these by thickening, rounding and extruding
+const B5 = {
+  A: ['.###.', '#...#', '#...#', '#####', '#...#', '#...#', '#...#'], B: ['####.', '#...#', '#...#', '####.', '#...#', '#...#', '####.'],
+  C: ['.####', '#....', '#....', '#....', '#....', '#....', '.####'], D: ['####.', '#...#', '#...#', '#...#', '#...#', '#...#', '####.'],
+  E: ['#####', '#....', '#....', '####.', '#....', '#....', '#####'], F: ['#####', '#....', '#....', '####.', '#....', '#....', '#....'],
+  G: ['.####', '#....', '#....', '#.###', '#...#', '#...#', '.####'], H: ['#...#', '#...#', '#...#', '#####', '#...#', '#...#', '#...#'],
+  I: ['#####', '..#..', '..#..', '..#..', '..#..', '..#..', '#####'], J: ['..###', '...#.', '...#.', '...#.', '...#.', '#..#.', '.##..'],
+  L: ['#....', '#....', '#....', '#....', '#....', '#....', '#####'], M: ['#...#', '##.##', '#.#.#', '#.#.#', '#...#', '#...#', '#...#'],
+  N: ['#...#', '##..#', '#.#.#', '#.#.#', '#..##', '#...#', '#...#'], O: ['.###.', '#...#', '#...#', '#...#', '#...#', '#...#', '.###.'],
+  P: ['####.', '#...#', '#...#', '####.', '#....', '#....', '#....'], R: ['####.', '#...#', '#...#', '####.', '#.#..', '#..#.', '#...#'],
+  S: ['.####', '#....', '#....', '.###.', '....#', '....#', '####.'], T: ['#####', '..#..', '..#..', '..#..', '..#..', '..#..', '..#..'],
+  U: ['#...#', '#...#', '#...#', '#...#', '#...#', '#...#', '.###.'], V: ['#...#', '#...#', '#...#', '#...#', '#...#', '.#.#.', '..#..'],
+  W: ['#...#', '#...#', '#...#', '#.#.#', '#.#.#', '##.##', '#...#'], Y: ['#...#', '#...#', '.#.#.', '..#..', '..#..', '..#..', '..#..'],
+  0: ['.###.', '#...#', '#..##', '#.#.#', '##..#', '#...#', '.###.'], 1: ['..#..', '.##..', '..#..', '..#..', '..#..', '..#..', '.###.'],
+  2: ['.###.', '#...#', '....#', '...#.', '..#..', '.#...', '#####'], 3: ['####.', '....#', '....#', '.###.', '....#', '....#', '####.'],
+  4: ['...#.', '..##.', '.#.#.', '#..#.', '#####', '...#.', '...#.'], 5: ['#####', '#....', '####.', '....#', '....#', '#...#', '.###.'],
+  6: ['..##.', '.#...', '#....', '####.', '#...#', '#...#', '.###.'], 7: ['#####', '....#', '...#.', '..#..', '.#...', '.#...', '.#...'],
+  8: ['.###.', '#...#', '#...#', '.###.', '#...#', '#...#', '.###.'], 9: ['.###.', '#...#', '#...#', '.####', '....#', '...#.', '.##..']
+};
+const mat = (h, w) => Array.from({ length: h }, () => Array(w).fill(0));
+function dilate(g, sq) { const h = g.length, w = g[0].length, o = mat(h, w); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (g[y][x]) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { if (!sq && dy && dx) continue; const yy = y + dy, xx = x + dx; if (yy >= 0 && xx >= 0 && yy < h && xx < w) o[yy][xx] = 1; } return o; }
+const bgl = new Map();
+function bmpGlyph(ch, kind) {                       // returns a 22 x 18 grid: 0 empty, 1 colour, 2 background
+  const key = ch + kind; if (bgl.has(key)) return bgl.get(key);
+  const P = 4, H = 14 + 2 * P, W = 10 + 2 * P, g = mat(H, W), cells = mat(H, W), src = B5[ch];
+  src.forEach((r, y) => [...r].forEach((v, x) => { if (v === '#') for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) g[P + y * 2 + a][P + x * 2 + b] = 1; }));
+  const body = dilate(g, false);
+  if (kind === 'bubble') {
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (body[y][x]) cells[y][x] = 1;
+    let done = false; for (let y = 0; y < H - 3 && !done; y++) for (let x = 0; x < W - 3 && !done; x++) if (body[y][x]) { done = true; if (body[y + 1][x + 1] && body[y + 2][x + 1] && body[y + 1][x + 2]) { cells[y + 1][x + 1] = 0; cells[y + 2][x + 1] = 0; } }
+  } else {
+    const ring = dilate(body, true);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (ring[y][x]) for (let k = 0; k <= 2; k++) if (y + k < H && x + k < W) cells[y + k][x + k] = 1;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (body[y][x]) cells[y][x] = 2;
+  }
+  bgl.set(key, cells); return cells;
+}
+function bmpString(s, kind, size, fg, bg) {
+  const sc = Math.max(1, Math.round(size / 16)), adv = kind === 'bubble' ? 14 : 17, L = kind === 'bubble' ? 3 : 2, M = 4, H = 22, W = 18;
+  let pos = 0; const parts = []; [...s].forEach(ch => { if (ch === ' ' || !B5[ch]) { pos += 8; return; } parts.push([pos, bmpGlyph(ch, kind)]); pos += adv; });
+  const cv = document.createElement('canvas'); cv.width = (pos + 2 * M + 4) * sc; cv.height = H * sc; const x = cv.getContext('2d');
+  parts.forEach(([p, cells]) => { const ox = M + p - L; for (let yy = 0; yy < H; yy++) for (let xx = 0; xx < W; xx++) { const v = cells[yy][xx]; if (!v) continue; x.fillStyle = v === 1 ? fg : bg; x.fillRect((ox + xx) * sc, yy * sc, sc, sc); } });
+  return { cv, base: 18 * sc, x0: M * sc, cap: 16 * sc };
+}
+function smoothGlyph(s, f, size, fg) {
+  const cv = document.createElement('canvas'), x = cv.getContext('2d'), sx = f.sx || 1, sk = f.sk || 0, fs = f.f.replace('{B}', size);
+  x.font = fs; const pad = Math.ceil(size * .3), w = Math.ceil(x.measureText(s).width * sx + pad * 2 + Math.abs(sk) * size), h = Math.ceil(size * 1.6), base = Math.round(size * 1.15);
+  cv.width = w; cv.height = h; x.font = fs; x.fillStyle = fg; x.setTransform(sx, 0, sk, 1, pad, base); x.fillText(s, 0, 0);
+  return { cv, base, x0: pad, cap: size * .72 };
+}
+const gcache = new Map();
+function glyphs(s, font, size, fg, bg) {
+  const f = FONTS[font]; if (f.up) s = s.toUpperCase();
+  const key = [s, font, size, fg, bg].join('|'); let g = gcache.get(key); if (g) return g;
+  g = f.bmp ? bmpString(s, f.bmp, size, fg, bg) : smoothGlyph(s, f, size, fg); gcache.set(key, g); return g;
+}
+// draw text with its baseline at y. size is the target cap height in frame pixels; maxW shrinks it to fit
+function txt(c, s, x, y, size, st, alpha, maxW) {
+  const g = glyphs(s, st.font, size, st.fg, st.bg), k = maxW && g.cv.width > maxW ? maxW / g.cv.width : 1;
+  c.save(); c.globalAlpha = alpha; c.imageSmoothingEnabled = true;
+  c.drawImage(g.cv, Math.round(x - g.x0 * k), Math.round(y - g.base * k), g.cv.width * k, g.cv.height * k); c.restore();
+  return g.cap * k;
+}
+const capOf = (st, size) => glyphs('H', st.font, size, st.fg, st.bg).cap;
+
+/* ---------- video model: one timeline drives the page demo, the preview and the export ---------- */
+const SC = [.3, .52, .76, 1];                       // start small, then 3 beats: 52%, 76%, fills the box
+const ANG = [-12, 8, -5, 0];                        // each beat tilts a different way, the last one lands straight
+const beat = (t, t0, b) => { const k = (t - t0) / b; return k < 0 ? -1 : Math.min(3, Math.floor(k)); };
+const T0 = .5, HOLD = 1.5, MAXP = 50;               // video length = T0 + photos x interval + HOLD
+const sample = (a, n) => a.length <= n ? a : Array.from({ length: n }, (_, k) => a[Math.round(k * (a.length - 1) / (n - 1))]);
+function cover(c, img, x, y, w, h) {
+  const s = Math.max(w / img.width, h / img.height), sw = w / s, sh = h / s;
+  c.drawImage(img, (img.width - sw) / 2, (img.height - sh) * .35, sw, sh, x, y, w, h);
+}
+function boxDraw(c, img, x, y, w, h, k, dir) {
+  if (k < 0) return; const ww = Math.round(w * SC[k]), hh = Math.round(h * SC[k]);
+  c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip();
+  c.translate(Math.round(x + w / 2), Math.round(y + h / 2)); c.rotate(ANG[k] * dir * Math.PI / 180);
+  cover(c, img, -Math.round(ww / 2), -Math.round(hh / 2), ww, hh); c.restore();
+}
+function timing(items, step) {
+  items.forEach((it, i) => { it.t0 = T0 + i * step; it.dir = i % 2 ? 1 : -1; });
+  return { step, b: Math.max(.02, step / 4), dur: T0 + items.length * step + HOLD };
+}
+// yearly: 9:16 inside a pixel window, 3 x 4 boxes. photos of a month play one after another in that month's box
+function yearlyModel(photos, year, o = {}) {
+  const all = photos.filter(p => p.date.getFullYear() === year).sort((a, b) => a.date - b.date), skipped = photos.length - all.length;
+  const items = sample(all, MAXP).map(p => ({ p, m: p.date.getMonth() })), by = Array.from({ length: 12 }, () => []);
+  items.forEach(it => by[it.m].push(it.p));
+  return Object.assign({ kind: 'yearly', W: 1080, H: 1920, year, title: 'dumpr ' + year, win: { x: 40, y: 220, w: 1000, h: 1480, bar: 84 }, by, items, skipped, left: all.length - items.length, gx: 60, cw: 320, top: 318, ch: 341, lh: 64, pad: 16, st: ST }, timing(items, o.step ?? ST.step));
+}
+// monthly: 16:9 inside a pixel window. month name on the left, weekday row and 7-column calendar on the right
+function monthlyModel(photos, y, m, o = {}) {
+  const dim = new Date(y, m + 1, 0).getDate(), off = (new Date(y, m, 1).getDay() + 6) % 7, rows = Math.ceil((off + dim) / 7);
+  const all = photos.filter(p => p.date.getFullYear() === y && p.date.getMonth() === m).sort((a, b) => a.date - b.date);
+  const items = sample(all, MAXP).map(p => ({ p, d: p.date.getDate() }));
+  const gx = 470, cw = (1852 - gx) / 7, ch = 142, hdr = 44, top0 = 106 + (940 - (hdr + rows * ch)) / 2;
+  return Object.assign({ kind: 'monthly', W: 1920, H: 1080, y, m, title: 'dumpr ' + y, win: { x: 40, y: 30, w: 1840, h: 1020, bar: 76 }, dim, off, rows, items, left: all.length - items.length, mx: 88, gx, cw, ch, hdr, top0, top: top0 + hdr, st: ST }, timing(items, o.step ?? ST.step));
+}
+// the pixel window around everything, like the preview popup
+function drawFrame(c, m) {
+  const st = m.st, w = m.win, tst = { font: st.font, fg: st.bg, bg: st.fg };
+  c.globalAlpha = .25; c.fillStyle = st.fg; c.fillRect(w.x + 12, w.y + 12, w.w, w.h); c.globalAlpha = 1;
+  c.fillStyle = st.fg; c.fillRect(w.x, w.y, w.w, w.h);
+  c.fillStyle = st.bg; c.fillRect(w.x + 4, w.y + w.bar, w.w - 8, w.h - w.bar - 4);
+  txt(c, m.title, w.x + 26, w.y + w.bar / 2 + capOf(tst, 30) / 2, 30, tst, 1, w.w - 340);
+  const bw = Math.round(w.bar * .52), gp = 14, u = Math.floor((bw - 12) / 7), y0 = w.y + (w.bar - bw) / 2, x0 = w.x + w.w - 22 - 3 * bw - 2 * gp;
+  ['min', 'max', 'x'].forEach((k, i) => {
+    const bx = x0 + i * (bw + gp), gx0 = bx + Math.round((bw - 7 * u) / 2), gy0 = y0 + Math.round((bw - 7 * u) / 2);
+    c.fillStyle = st.bg; c.fillRect(bx + 4, y0 + 4, bw, bw); c.fillRect(bx, y0, bw, bw); c.fillStyle = st.fg; c.fillRect(bx + 3, y0 + 3, bw - 6, bw - 6);
+    c.fillStyle = st.bg; WCG[k].forEach((r, gy) => [...r].forEach((ch, gx) => { if (ch === '#') c.fillRect(gx0 + gx * u, gy0 + gy * u, u, u); }));
+  });
+}
+function drawPlus(c, cx, cy, col) { const u = 6; c.globalAlpha = .3; c.fillStyle = col; c.fillRect(cx - u / 2, cy - u * 3.5, u, u * 7); c.fillRect(cx - u * 3.5, cy - u / 2, u * 7, u); c.globalAlpha = 1; }
+function drawYearly(c, m, t) {
+  const st = m.st, cx = i => m.gx + (i % 3) * m.cw, cy = i => m.top + Math.floor(i / 3) * m.ch;
+  MON.forEach((n, i) => txt(c, n, cx(i) + m.pad, cy(i) + 44, 32, st, 1));
+  c.strokeStyle = st.fg; c.globalAlpha = .38; c.lineWidth = 3; c.beginPath();
+  for (let i = 1; i < 3; i++) { c.moveTo(m.gx + i * m.cw, m.top); c.lineTo(m.gx + i * m.cw, m.top + 4 * m.ch); }
+  for (let j = 1; j < 4; j++) { c.moveTo(m.gx, m.top + j * m.ch); c.lineTo(m.gx + 3 * m.cw, m.top + j * m.ch); }
+  c.stroke(); c.globalAlpha = 1;
+  const started = new Set(); m.items.forEach(it => { if (t >= it.t0) started.add(it.m); });
+  for (let i = 0; i < 12; i++) if (!started.has(i)) drawPlus(c, cx(i) + m.cw / 2, cy(i) + m.lh + (m.ch - m.lh - m.pad) / 2, st.fg);
+  m.items.forEach(it => boxDraw(c, it.p.c, cx(it.m) + m.pad, cy(it.m) + m.lh, m.cw - 2 * m.pad, m.ch - m.lh - m.pad, beat(t, it.t0, m.b), it.dir));
+}
+function drawMonthly(c, m, t) {
+  const st = m.st;
+  txt(c, MON[m.m], m.mx, m.top0 + capOf(st, 130) + 6, 130, st, 1, 350);
+  WD.forEach((n, i) => txt(c, n, m.gx + i * m.cw + 10, m.top0 + 30, 16, st, .8));
+  c.strokeStyle = st.fg; c.globalAlpha = .38; c.lineWidth = 3; c.beginPath();
+  for (let i = 1; i < 7; i++) { c.moveTo(m.gx + i * m.cw, m.top); c.lineTo(m.gx + i * m.cw, m.top + m.rows * m.ch); }
+  for (let j = 1; j < m.rows; j++) { c.moveTo(m.gx, m.top + j * m.ch); c.lineTo(1852, m.top + j * m.ch); }
+  c.stroke(); c.globalAlpha = 1;
+  const shown = new Set(); m.items.forEach(it => { if (t >= it.t0) shown.add(it.d); });
+  for (let d = 1; d <= m.dim; d++) { if (shown.has(d)) continue; const i = m.off + d - 1; txt(c, String(d), m.gx + (i % 7) * m.cw + 10, m.top + Math.floor(i / 7) * m.ch + 30, 16, st, .6); }
+  m.items.forEach(it => { const i = m.off + it.d - 1; boxDraw(c, it.p.c, m.gx + (i % 7) * m.cw + 4, m.top + Math.floor(i / 7) * m.ch + 4, m.cw - 8, m.ch - 8, beat(t, it.t0, m.b), it.dir); });
+}
+// fit = letterbox the frame inside the canvas (used by the phone on the home page)
+function render(c, m, t, fit) {
+  const k = c.canvas.width / m.W, oy = fit ? (c.canvas.height - m.H * k) / 2 : 0;
+  c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = '#000'; c.fillRect(0, 0, c.canvas.width, c.canvas.height);
+  c.setTransform(k, 0, 0, k, 0, oy); c.fillStyle = m.st.bg; c.fillRect(0, 0, m.W, m.H);
+  drawFrame(c, m); (m.kind === 'yearly' ? drawYearly : drawMonthly)(c, m, t);
+}
+const fmt = s => s < 60 ? Math.round(s) + 's' : Math.floor(s / 60) + ':' + String(Math.round(s % 60)).padStart(2, '0');
+
+/* ---------- demo in the phone (sample photos, a few looks to show the options) ---------- */
+const SAMPLES = __SAMPLES__;
+let samplesP = null;
+function samplePhotos() {
+  samplesP = samplesP || Promise.all(SAMPLES.map(u => new Promise(res => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = u; }))).then(ims => {
+    ims = ims.filter(Boolean); const mk = (date, i) => { const im = ims[i % ims.length], c = document.createElement('canvas'); c.width = im.width; c.height = im.height; c.getContext('2d').drawImage(im, 0, 0); return { c, date, thumb: '' }; };
+    let i = 0; const year = [], dec = [];
+    for (let mo = 0; mo < 12; mo++) year.push(mk(new Date(2026, mo, 6), i++));
+    for (let d = 1; d <= 30; d++) if (d % 6 !== 0) dec.push(mk(new Date(2026, 11, d), i++));
+    return { year, dec };
+  });
+  return samplesP;
+}
+const LOOKS = [['monthly', { bg: '#000000', fg: '#BFD0EE', font: 'bubble' }], ['yearly', { bg: '#7300ED', fg: '#B7E44B', font: 'turbo' }], ['monthly', { bg: '#B7E44B', fg: '#7300ED', font: 'shadow' }], ['yearly', { bg: '#F00FA9', fg: '#000000', font: 'script' }]];
+let demo = null, demoRaf = 0, demoT0 = 0, demoIdx = 0;
+async function startDemo() {
+  if (!demo) { const s = await samplePhotos(); demo = LOOKS.map(([k, st]) => { const m = k === 'monthly' ? monthlyModel(s.dec, 2026, 11, { step: .4 }) : yearlyModel(s.year, 2026, { step: .6 }); m.st = st; return m; }); }
+  if (S.view !== 'home') return;
+  const cvs = $('#demo'), c = cvs.getContext('2d'); cancelAnimationFrame(demoRaf); demoT0 = performance.now(); demoIdx = 0;
+  const loop = ts => {
+    if (S.view !== 'home') return;
+    let t = (ts - demoT0) / 1000; const m = demo[demoIdx];
+    if (t >= m.dur + .6) { demoIdx = (demoIdx + 1) % demo.length; demoT0 = ts; t = 0; }
+    const mm = demo[demoIdx]; if (cvs.width !== mm.W / 2) { cvs.width = mm.W / 2; cvs.height = mm.H / 2; }
+    render(c, mm, Math.min(t, mm.dur), false); demoRaf = requestAnimationFrame(loop);
+  };
+  demoRaf = requestAnimationFrame(loop);
+}
+
+/* ---------- customize (video only) ---------- */
+const custs = [];
+function makeCust(host, kind) {
+  host.innerHTML = '<canvas class="cprev ' + kind + '"></canvas><div class="copts"><div class="ct">customize video</div><div class="crow"><label>background</label><span data-k="bg"></span></div><div class="crow"><label>text</label><span data-k="fg"></span></div><div class="crow"><label>font</label><span data-k="font"></span></div><div class="crow"><label>interval</label><span class="iv"><input type="range" min="0.1" max="1" step="0.1" aria-label="seconds between photos"><output></output></span></div></div>';
+  ['bg', 'fg'].forEach(k => { const el = host.querySelector('[data-k=' + k + ']'); PAL.forEach(([n, col]) => { const b = document.createElement('button'); b.className = 'sw'; b.style.background = col; b.title = n; b.setAttribute('aria-label', (k === 'bg' ? 'background ' : 'text ') + n); b.dataset.v = col; b.onclick = () => pick(k, col); el.append(b); }); });
+  const fe = host.querySelector('[data-k=font]');
+  Object.entries(FONTS).forEach(([id, f]) => {
+    const b = document.createElement('button'); b.className = 'fb'; b.title = f.n; b.setAttribute('aria-label', 'font ' + f.n); b.dataset.v = id;
+    const g = glyphs('Dec', id, f.bmp ? 16 : 26, '#ffffff', '#000000'), cv = document.createElement('canvas'), z = f.bmp ? 2 : 1; cv.width = g.cv.width; cv.height = g.cv.height; cv.getContext('2d').drawImage(g.cv, 0, 0); const zz = z * (f.bmp ? .46 : .66); cv.style.width = g.cv.width * zz + 'px'; cv.style.height = g.cv.height * zz + 'px'; cv.style.imageRendering = f.bmp ? 'pixelated' : 'auto';
+    b.append(cv); b.onclick = () => pick('font', id); fe.append(b);
+  });
+  host.querySelector('input').oninput = e => { ST.step = Math.round(+e.target.value * 10) / 10; renderPage(); };
+  custs.push({ host, kind });
+}
+function pick(k, v) { if (k === 'bg' && v === ST.fg) ST.fg = ST.bg; else if (k === 'fg' && v === ST.bg) ST.bg = ST.fg; ST[k] = v; refreshCust(); }
+async function drawPrev(cv, kind) {
+  const { y, m: mo } = S.month; let m;
+  if (S.photos.length) m = kind === 'yearly' ? yearlyModel(S.photos, S.year) : monthlyModel(S.photos, y, mo);
+  else {
+    const s = await samplePhotos();
+    const re = (list, yy, mm) => list.map(p => { const k = mm == null ? p.date.getMonth() : mm; return Object.assign({}, p, { date: new Date(yy, k, Math.min(p.date.getDate(), new Date(yy, k + 1, 0).getDate()), 12) }); });
+    m = kind === 'yearly' ? yearlyModel(re(s.year, S.year), S.year) : monthlyModel(re(s.dec, y, mo), y, mo);
+  }
+  m.st = ST; cv.width = kind === 'yearly' ? 270 : 480; cv.height = kind === 'yearly' ? 480 : 270; render(cv.getContext('2d'), m, 1e9);
+}
+function refreshCust() {
+  custs.forEach(({ host, kind }) => {
+    host.querySelectorAll('[data-k] button').forEach(b => b.classList.toggle('on', ST[b.parentElement.dataset.k] === b.dataset.v));
+    const r = host.querySelector('input'); r.value = ST.step; host.querySelector('output').textContent = ST.step.toFixed(1) + 's';
+    if (!host.closest('[hidden]')) drawPrev(host.querySelector('.cprev'), kind);
+  });
+}
+
+/* ---------- pages (laid out like the video frame) ---------- */
+function paintSel() {
+  document.querySelectorAll('.yb,.cell').forEach(el => el.classList.toggle('sel', !!el._p && el._p === S.sel));
+  $('#y-rm').hidden = $('#m-rm').hidden = $('#y-rp').hidden = $('#m-rp').hidden = !S.sel;
+}
+function removeSel() { if (!S.sel) return; S.photos = S.photos.filter(p => p !== S.sel); S.sel = null; renderPage(); }
+function clampDates() {
+  const cy = new Date().getFullYear(), cm = new Date().getMonth();
+  S.year = Math.min(cy, Math.max(MINY, S.year));
+  let { y, m } = S.month; if (y > cy || (y === cy && m > cm)) { y = cy; m = cm; } if (y < MINY) { y = MINY; m = 0; } S.month = { y, m };
+}
+function renderYearly() {
+  clampDates();
+  const m = yearlyModel(S.photos, S.year), g = $('#ygrid');
+  $('#y-label').textContent = S.year; $('#y-prev').disabled = S.year <= MINY; $('#y-next').disabled = S.year >= new Date().getFullYear();
+  if (S.sel && !m.by.some(a => a.length && a[a.length - 1] === S.sel)) S.sel = null;
+  g.innerHTML = MON.map(n => '<div class="yc"><span class="ml">' + n + '</span><div class="yb ph"></div></div>').join('');
+  m.by.forEach((a, i) => { if (!a.length) return; const b = g.children[i].querySelector('.yb'); b.className = 'yb'; b._p = a[a.length - 1]; b.tabIndex = 0; b.setAttribute('role', 'button'); b.setAttribute('aria-label', MON[i] + ' photo, select to replace or delete'); const im = new Image(); im.src = b._p.thumb; im.alt = ''; b.append(im); });
+  $('#y-export').hidden = !m.items.length; $('#yearly .acts').classList.toggle('has', !!m.items.length);
+  if (m.items.length) note(m.items.length + ' photos · ' + fmt(m.dur) + ' video · tap a photo to replace or delete it' + (m.left ? ' · ' + MAXP + ' max, ' + m.left + ' left out' : '') + (m.skipped ? ' · ' + m.skipped + ' in other years, use the arrows' : ''), m.left > 0 || m.skipped > 0);
+  else note(m.skipped ? m.skipped + ' photos are in other years, use the arrows' : '', m.skipped > 0);
+  paintSel();
+}
+function renderMonthly() {
+  clampDates();
+  const { y, m } = S.month, mm = monthlyModel(S.photos, y, m), map = {}; mm.items.forEach(it => map[it.d] = it.p);
+  if (S.sel && !Object.values(map).includes(S.sel)) S.sel = null;
+  $('#m-label').textContent = MON[m] + ' ' + y; { const n = new Date(); $('#m-prev').disabled = y === MINY && m === 0; $('#m-next').disabled = y === n.getFullYear() && m >= n.getMonth(); } $('#wk').innerHTML = WD.map(n => '<span>' + n + '</span>').join('');
+  const g = $('#mgrid'); g.innerHTML = '';
+  const rows = matchMedia('(min-width:1000px)').matches ? Math.max(mm.rows, 6) : mm.rows;
+  for (let i = 0; i < rows * 7; i++) {
+    const d = i - mm.off + 1, el = document.createElement('div'), ok = d >= 1 && d <= mm.dim; el.className = 'cell';
+    if (ok && map[d]) { el._p = map[d]; el.tabIndex = 0; el.setAttribute('role', 'button'); el.setAttribute('aria-label', MON[m] + ' ' + d + ' photo, select to replace or delete'); const im = new Image(); im.src = map[d].thumb; im.alt = ''; el.append(im); }
+    else if (ok) { const n = document.createElement('span'); n.className = 'n'; n.textContent = d; el.append(n); }
+    g.append(el);
+  }
+  $('#m-export').hidden = !mm.items.length; $('#monthly .acts').classList.toggle('has', !!mm.items.length);
+  if (mm.items.length) note(mm.items.length + ' photos · ' + y + ' · ' + fmt(mm.dur) + ' video · tap a photo to replace or delete it' + (mm.left ? ' · ' + MAXP + ' max, ' + mm.left + ' left out' : ''), mm.left > 0);
+  else note('');
+  paintSel();
+}
+function renderPage() { if (S.view === 'yearly') renderYearly(); else if (S.view === 'monthly') renderMonthly(); refreshCust(); }
+matchMedia('(min-width:1000px)').addEventListener('change', () => { if (S.view === 'monthly') renderMonthly(); });
+
+/* ---------- export: record the canvas live in the popup, then preview + download ---------- */
+S.sel = null;
+let blob = null, blobUrl = null, ext = 'webm', busy = false, cancelled = false, dl = null;
+const pickMime = () => ['video/mp4;codecs=avc1.42E01E', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].find(t => window.MediaRecorder && MediaRecorder.isTypeSupported(t)) || '';
+try { if (window.claude && claude.use) claude.use('downloads').then(d => dl = d).catch(() => {}); } catch (e) {}
+const mnote = t => $('#mnote').textContent = t || '';
+function openModal(title, m) {
+  const cv = $('#rc'); cv.width = m.W; cv.height = m.H; $('.stage').style.setProperty('--ar', m.W + '/' + m.H); $('.win').classList.toggle('land', m.W > m.H);
+  const v = $('#out'); v.pause(); v.hidden = true; v.removeAttribute('src'); $('#rc').hidden = false;
+  $('#mld').hidden = false; setBar($('#mbar'), 0); $('#dl').disabled = true; mnote('recording takes as long as the video lasts'); $('#mttl').textContent = title;
+  $('#modal').hidden = false; $('#close').focus(); fitModal();
+}
+function fitModal() {
+  const md = $('#modal'), win = $('.win'); if (md.hidden) return;
+  win.style.removeProperty('--sw');
+  const avail = md.clientHeight - parseFloat(getComputedStyle(md).paddingTop) - parseFloat(getComputedStyle(md).paddingBottom) - $('.mfoot').offsetHeight - 14;
+  for (let k = 0; k < 4; k++) {
+    const st = $('.stage'), h = win.offsetHeight; if (h <= avail) break;
+    const ratio = st.offsetWidth / st.offsetHeight, nh = st.offsetHeight - (h - avail);
+    win.style.setProperty('--sw', Math.max(100, Math.floor(nh * ratio)) + 'px');
+  }
+}
+addEventListener('resize', fitModal);
+{ let fh = 0, busyFit = false; new ResizeObserver(() => { const h = $('.win').offsetHeight; if (busyFit || h === fh) return; busyFit = true; fitModal(); fh = $('.win').offsetHeight; setTimeout(() => busyFit = false, 50); }).observe($('.win')); }
+function closeModal() { cancelled = true; $('#out').pause(); $('#modal').hidden = true; }
+const exportDone = () => {}; // EXPORT_HOOK (build.py swaps in the real counter for the Vercel build)
+async function exportVideo() {
+  if (busy) return;
+  const cvs = $('#rc');
+  if (!window.MediaRecorder || !cvs.captureStream) { note('this browser can’t record video, try Chrome or Safari', true); return; }
+  const m = S.view === 'yearly' ? yearlyModel(S.photos, S.year) : monthlyModel(S.photos, S.month.y, S.month.m);
+  if (!m.items.length) return; m.st = Object.assign({}, ST);
+  const base = m.kind === 'yearly' ? 'dumpr-' + m.year : 'dumpr-' + m.y + '-' + String(m.m + 1).padStart(2, '0');
+  busy = true; cancelled = false; bumpExport(); openModal(base, m);
+  const c = cvs.getContext('2d'), mime = pickMime(), stream = cvs.captureStream(30), chunks = [];
+  let rec; try { rec = new MediaRecorder(stream, Object.assign({ videoBitsPerSecond: 6e6 }, mime ? { mimeType: mime } : {})); } catch (e) { rec = new MediaRecorder(stream); }
+  rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+  const stopped = new Promise(r => rec.onstop = r);
+  render(c, m, 0); rec.start(200);
+  // the clock only runs while this tab is visible: leave and come back and the recording picks up where it stopped
+  let t = 0, last = performance.now();
+  const onVis = () => {
+    if (document.hidden) { try { if (rec.state === 'recording') rec.pause(); } catch (e) {} mnote('paused while this tab is hidden, come back to carry on'); }
+    else { last = performance.now(); try { if (rec.state === 'paused') rec.resume(); } catch (e) {} }
+  };
+  document.addEventListener('visibilitychange', onVis);
+  await new Promise(res => { const f = () => { if (cancelled) return res(); const now = performance.now(); if (!document.hidden) t += (now - last) / 1000; last = now; render(c, m, Math.min(t, m.dur)); setBar($('#mbar'), t / m.dur); if (!document.hidden) mnote(fmt(Math.min(t, m.dur)) + ' / ' + fmt(m.dur)); t < m.dur + .3 ? requestAnimationFrame(f) : res(); }; requestAnimationFrame(f); });
+  document.removeEventListener('visibilitychange', onVis);
+  if (rec.state !== 'inactive') rec.stop(); await stopped; stream.getTracks().forEach(t => t.stop());
+  busy = false; if (cancelled) return; exportDone();
+  const type = (rec.mimeType || mime || 'video/webm').split(';')[0]; ext = type.includes('mp4') ? 'mp4' : 'webm';
+  blob = new Blob(chunks, { type }); blob.nameHint = base; if (blobUrl) URL.revokeObjectURL(blobUrl); blobUrl = URL.createObjectURL(blob);
+  const v = $('#out'); v.onloadedmetadata = () => { if (v.duration === Infinity) { v.currentTime = 1e7; v.ontimeupdate = () => { v.ontimeupdate = null; v.currentTime = 0; v.play().catch(() => {}); }; } };
+  v.src = blobUrl; $('#rc').hidden = true; v.hidden = false; v.play().catch(() => {});
+  $('#mld').hidden = true; $('#dl').disabled = false; $('#dl').focus(); fitModal(); $('#mttl').textContent = base + '.' + ext;
+  mnote(ext === 'webm' ? 'saves as .webm here, use Chrome 126+ or Safari for .mp4' : '');
+}
+async function download() {
+  if (!blob) return; const name = blob.nameHint + '.' + ext;
+  if (dl) { try { await dl.save({ filename: name, data: blob }); mnote('saved'); } catch (e) { if (!e || e.code !== 'declined') mnote('couldn’t save: ' + ((e && (e.message || e.code)) || 'unknown error')); } return; }
+  const a = document.createElement('a'); a.href = blobUrl; a.download = name; document.body.append(a); a.click(); a.remove(); mnote('if nothing downloaded, long-press the video to save it');
+}
+document.querySelectorAll('.wc').forEach(b => b.onclick = closeModal);
+$('#close').onclick = closeModal; $('#dl').onclick = download;
+$('#modal').addEventListener('click', e => { if (e.target.id === 'modal') closeModal(); });
+$('#out').onclick = e => { const v = e.currentTarget; v.paused ? v.play() : v.pause(); };
+addEventListener('keydown', e => { if (e.key !== 'Escape') return; if (!$('#modal').hidden) closeModal(); else if (S.sel) { S.sel = null; paintSel(); } });
+
+makeCust($('#cust-y'), 'yearly'); makeCust($('#cust-m'), 'monthly');
+
+/* ---------- routing ---------- */
+const VIEWS = ['home', 'yearly', 'monthly', 'stats'];
+function go(v) {
+  if (v === 'home' || S.view === 'home') { S.photos = []; const d = new Date(); S.year = d.getFullYear(); S.month = { y: d.getFullYear(), m: d.getMonth() }; }   // a new edit never inherits the last set of photos
+  S.view = v; S.sel = null; VIEWS.forEach(x => $('#' + x).hidden = x !== v);
+  if (v === 'home') startDemo(); else cancelAnimationFrame(demoRaf);
+  renderPage(); window.scrollTo(0, 0);
+  const h = v === 'home' ? '' : v; if (location.hash.slice(1) !== h) history.replaceState(null, '', h ? '#' + h : location.pathname);
+}
+document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { bump(b.dataset.go); go(b.dataset.go); });
+$('#demoBtn').onclick = () => { if (demo) { demoIdx = (demoIdx + 1) % demo.length; demoT0 = performance.now(); } };
+$('#brand').onclick = () => { if (!$('#modal').hidden) closeModal(); go('home'); };
+document.querySelectorAll('[data-pick]').forEach(b => b.onclick = () => $('#files').click());
+const selectBox = e => { const el = e.target.closest('.yb:not(.ph),.cell'); if (!el || !el._p) return; S.sel = S.sel === el._p ? null : el._p; paintSel(); };
+$('#ygrid').onclick = e => { if (e.target.closest('.yb.ph')) $('#files').click(); else selectBox(e); };
+$('#mgrid').onclick = selectBox;
+['#ygrid', '#mgrid'].forEach(q => $(q).addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target._p) { e.preventDefault(); e.target.click(); } }));
+$('#y-rm').onclick = $('#m-rm').onclick = removeSel;
+$('#y-rp').onclick = $('#m-rp').onclick = () => { if (S.sel) $('#rep').click(); };
+$('#rep').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; const old = S.sel; if (!f || !old) return;
+  note('replacing…');
+  try { const np = await loadPhoto(f); np.date = old.date; const i = S.photos.indexOf(old); if (i < 0) return; S.photos[i] = np; S.sel = np; renderPage(); note('photo replaced, it keeps the same date'); }
+  catch (er) { renderPage(); note('couldn’t open that photo, try a JPG or PNG', true); }
+};
+$('#files').onchange = e => { addFiles(e.target.files); e.target.value = ''; };
+$('#y-export').onclick = exportVideo; $('#m-export').onclick = exportVideo;
+const shiftYear = d => { if ((d < 0 && S.year <= MINY) || (d > 0 && S.year >= new Date().getFullYear())) return; S.year += d; S.sel = null; renderPage(); };
+$('#y-prev').onclick = () => shiftYear(-1); $('#y-next').onclick = () => shiftYear(1);
+const shift = d => { if ($('#m-' + (d < 0 ? 'prev' : 'next')).disabled) return; let { y, m } = S.month; m += d; if (m < 0) { m = 11; y--; } if (m > 11) { m = 0; y++; } S.month = { y, m }; renderPage(); };
+$('#m-prev').onclick = () => shift(-1); $('#m-next').onclick = () => shift(1);
+addEventListener('hashchange', () => { const h = location.hash.slice(1); if (S.view !== (h || 'home') && ['', 'yearly', 'monthly', 'stats'].includes(h)) go(h || 'home'); });
+addEventListener('dragover', e => e.preventDefault());
+addEventListener('drop', e => { e.preventDefault(); if (S.view === 'yearly' || S.view === 'monthly') addFiles(e.dataTransfer.files); });
+
+/* ---------- visitor log (owner-only; the rules let each viewer write just their own row) ---------- */
+const V = { used: {}, exports: 0 };
+let vdoc = null, vrow = null;
+const DAY = 864e5;
+async function stats() {
+  let db, user, id;
+  try { db = await claude.use('db'); user = await claude.use('user'); } catch (e) { return; }
+  if (!db || !user) return;
+  try { id = await user.id(); } catch (e) { return; }
+  vdoc = db.doc('visits/' + id);
+  let snap; try { snap = await vdoc.get(); } catch (e) { return; }
+  const prev = snap && snap.exists ? snap.data() : null, t = Date.now();
+  vrow = { first: (prev && prev.first) || t, last: t, visits: ((prev && prev.visits) || 0) + 1, exports: (prev && prev.exports) || 0, used: Object.assign({}, prev && prev.used) };
+  try { await vdoc.set(vrow); } catch (e) {}
+  let owner = false; try { owner = await user.isOwner(); } catch (e) {}
+  if (!owner) return;                                   // the stats page exists only for the owner
+  let all; try { all = await db.collection('visits').get(); } catch (e) { return; }
+  if (!all || !all.docs) return;
+  const b = document.createElement('button'); b.className = 'act'; b.textContent = 'stats'; b.style.marginLeft = 'auto'; b.style.fontSize = '14px';
+  b.onclick = () => go('stats'); $('.top').style.display = 'flex'; $('.top').style.alignItems = 'center'; $('.top').append(b);
+  const rows = all.docs.map(d => d.data() || {}), n = rows.length, now = Date.now();
+  const sum = (f) => rows.reduce((a, r) => a + (+r[f] || 0), 0);
+  const since = ms => rows.filter(r => now - (+r.last || 0) < ms).length;
+  const fmt = k => rows.reduce((a, r) => a + ((r.used && r.used[k]) || 0), 0);
+  const ret = rows.filter(r => (+r.visits || 0) > 1).length;
+  const cards = [['people', n], ['visits', sum('visits')], ['active today', since(DAY)], ['active this week', since(7 * DAY)], ['came back', ret], ['videos exported', sum('exports')], ['yearly made', fmt('yearly')], ['monthly made', fmt('monthly')], ['new this week', rows.filter(r => now - (+r.first || 0) < 7 * DAY).length]];
+  $('#st-grid').innerHTML = ''; cards.forEach(([k, v]) => { const d = document.createElement('div'), dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = k; dd.textContent = v; d.append(dt, dd); $('#st-grid').append(d); });
+  $('#st-note').textContent = n ? 'only you can see this page' : 'no visits recorded yet';
+  $('#st-foot').textContent = 'Counts people signed in to Claude who can write to this artifact. Anyone opening a read-only share link is not counted, so treat these as a floor, not full traffic.';
+}
+const bump = k => { if (!vdoc || !vrow) return; vrow.used[k] = (vrow.used[k] || 0) + 1; vrow.last = Date.now(); vdoc.set(vrow).catch(() => {}); };
+const bumpExport = () => { if (!vdoc || !vrow) return; vrow.exports++; vrow.last = Date.now(); vdoc.set(vrow).catch(() => {}); };
+setTimeout(() => { try { stats(); } catch (e) {} }, 1200);
+
+/* ---------- loader ---------- */
+const startView = ['yearly', 'monthly', 'stats'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'home';
+(function loader() {
+  const L = $('#loader'), reduce = matchMedia('(prefers-reduced-motion:reduce)').matches;
+  const finish = () => { L.remove(); };
+  go(startView);
+  if (reduce) { finish(); return; }
+  const g = $('#grain'), gx = g.getContext('2d'), im = gx.createImageData(256, 256), tt = $('#ltitle'), sc = $('#scratch'), lb = $('#lbar');
+  tt.innerHTML = 'dumpr'.split('').map(ch => '<span>' + ch + '</span>').join(''); const sp = [...tt.children];
+  let start = performance.now(), last = 0, leaving = false;
+  const leave = () => { if (leaving) return; leaving = true; setBar(lb, 1); L.classList.add('out'); setTimeout(finish, 750); };
+  L.onclick = leave;
+  const tick = ts => {
+    if (!L.isConnected) return; const t = (ts - start) / 1000;
+    if (ts - last > 41) {
+      last = ts; for (let i = 0; i < im.data.length; i += 4) { const v = Math.random() * 255; im.data[i] = im.data[i + 1] = im.data[i + 2] = v; im.data[i + 3] = 70; } gx.putImageData(im, 0, 0);
+      L.style.background = 'rgb(' + (Math.random() * 14 | 0) + ',' + (Math.random() * 14 | 0) + ',' + (Math.random() * 14 | 0) + ')';
+      sc.style.left = Math.random() * 100 + '%'; sc.style.opacity = Math.random() < .35 ? 1 : 0;
+      tt.style.transform = 'translate(' + ((Math.random() - .5) * 3) + 'px,' + ((Math.random() - .5) * 3) + 'px)';
+      sp.forEach((s, i) => { const on = t > .5 + i * .22; s.style.opacity = on ? (Math.random() < .12 ? .35 : .85 + Math.random() * .15) : 0; });
+      if (!leaving) setBar(lb, (t - .3) / 2.3);
+    }
+    if (t > 2.7) leave();
+    if (!leaving || t < 3.4) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+})();
+})();
+</script>
+</body>
+</html>
