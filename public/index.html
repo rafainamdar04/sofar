@@ -128,7 +128,7 @@ body::after{content:'';position:fixed;inset:-6%;pointer-events:none;z-index:-1;b
 </main>
 
 <style>
-.wrap{max-width:960px;margin:0 auto}
+.wrap{max-width:960px;margin:0 auto;position:relative}
 #yearly .wrap{max-width:440px}
 .ygrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--line)}
 .yc{position:relative;background:#000;aspect-ratio:320/341;container-type:inline-size}
@@ -137,12 +137,26 @@ body::after{content:'';position:fixed;inset:-6%;pointer-events:none;z-index:-1;b
 .yb img{width:100%;height:100%;object-fit:cover;display:block;image-rendering:auto}
 .yb.ph{background:var(--plus1) center/28px no-repeat;image-rendering:pixelated;cursor:var(--cur2,pointer)}
 .yb.ph:hover{background-image:var(--plus2)}
-.acts{display:flex;gap:26px;margin-top:20px;flex-wrap:wrap;align-items:center}
+.acts{display:flex;gap:8px 22px;margin-top:20px;flex-wrap:wrap;align-items:center}
 .cue{width:60px;height:auto;margin-left:-4px;animation:bob 1.9s ease-in-out infinite;pointer-events:none}
 @keyframes bob{50%{transform:translateX(-8px)}}
 .acts.has .cue{display:none}
 .yb:not(.ph),.cell[role=button]{cursor:var(--cur2,pointer)}
 .sel{outline:2px solid #fff;outline-offset:-2px}
+.cnt{position:absolute;right:5px;top:5px;min-width:22px;height:22px;padding:0 5px;background:#fff;color:#000;font:500 12px/22px var(--f);text-align:center;pointer-events:none}
+.cell{position:relative}.cell .cnt{right:4px;top:4px;min-width:20px;height:20px;font-size:11px;line-height:20px;z-index:1}
+/* the panel that opens on the photo you tap: every photo of that month/day, plus replace and delete */
+.gpop{position:absolute;z-index:20;width:min(344px,calc(100% - 4px));background:#000;border:2px solid #fff;box-shadow:4px 4px 0 #fff;padding:10px 12px 8px}
+.gpop[hidden]{display:none}
+.gt{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:13px;color:var(--mute);margin:0 0 8px}
+.gt b{font-weight:500;color:#fff}
+.gstrip{display:flex;flex-wrap:wrap;gap:8px;max-height:136px;overflow:auto;padding:3px}
+.tp{position:relative;flex:none;width:44px;height:44px;background:#000;box-shadow:0 0 0 1px var(--line)}
+.tp img{width:100%;height:100%;object-fit:cover;display:block;image-rendering:auto}
+.tp i{position:absolute;left:3px;top:2px;font:500 11px/1 var(--f);font-style:normal;color:#fff;text-shadow:0 0 3px #000,0 0 3px #000}
+.tp.sel{outline:2px solid #fff;outline-offset:2px}
+.gact{display:flex;gap:2px 14px;flex-wrap:wrap;margin-top:4px}
+.gact .act{min-width:48px;justify-content:center}
 .back{margin:-6px 0 6px -4px;padding-right:12px;color:var(--mute)}.back:hover{color:#fff}
 .mhead{display:flex;align-items:center;gap:6px;margin-bottom:14px}
 .mhead strong{font:500 clamp(36px,11vw,56px)/1 var(--f);letter-spacing:-.03em;min-width:3ch;text-align:center}
@@ -249,7 +263,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;background:#fff;borde
 .warn{display:flex;align-items:center;gap:8px;margin:2px 0 0;font-size:13px;line-height:1.3}
 .warn img{height:14px;width:auto;flex:none}
 #mnote{color:var(--mute);font-size:12px;min-height:16px}
-.foot .acts{margin:0}
+.foot .acts{margin:0;gap:8px 22px}
 .foot .act{min-width:44px;justify-content:center}
 @media (min-width:760px){
   #modal{padding:16px}
@@ -273,7 +287,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;background:#fff;borde
       <div class="foot">
         <div id="mld"><img id="mtx" alt="loading"><div class="pbar" id="mbar"></div><p class="warn"><img id="mbang" alt="">keep this tab open</p></div>
         <div id="mnote"></div>
-        <div class="acts"><button class="act" id="dl" disabled>download</button><button class="act" id="close">close</button></div>
+        <div class="acts"><button class="act" id="dl" disabled>download</button><button class="act" id="dl2" hidden>save as file</button><button class="act" id="close">close</button></div>
       </div>
     </div>
   </div></div>
@@ -538,8 +552,16 @@ function boxDraw(c, img, x, y, w, h, k, dir) {
   c.translate(Math.round(x + w / 2), Math.round(y + h / 2)); c.rotate(ANG[k] * dir * Math.PI / 180);
   cover(c, img, -Math.round(ww / 2), -Math.round(hh / 2), ww, hh); c.restore();
 }
+const rnd = n => { const x = Math.sin(n * 12.9898 + 78.233) * 43758.5453; return x - Math.floor(x); };   // tiny seeded random: same photo, same tilt
 function timing(items, step) {
-  items.forEach((it, i) => { it.t0 = T0 + i * step; it.dir = i % 2 ? 1 : -1; });
+  let run = 0, last = 0;
+  items.forEach((it, i) => {
+    const seed = it.p.date.getTime() / 1000 + i * 7.31;
+    let sign = rnd(seed) < .5 ? -1 : 1;
+    if (sign === last && run >= 2) sign = -sign;                    // never more than 3 leaning the same way in a row
+    run = sign === last ? run + 1 : 0; last = sign;
+    it.t0 = T0 + i * step; it.dir = sign * (.7 + rnd(seed + 3.7) * .75);   // some left, some right, each a little different
+  });
   return { step, b: Math.max(.02, step / 4), dur: T0 + items.length * step + HOLD };
 }
 // yearly: 9:16 inside a pixel window, 3 x 4 boxes. photos of a month play one after another in that month's box
@@ -667,11 +689,47 @@ function refreshCust() {
 }
 
 /* ---------- pages (laid out like the video frame) ---------- */
-function paintSel() {
-  document.querySelectorAll('.yb,.cell').forEach(el => el.classList.toggle('sel', !!el._p && el._p === S.sel));
-  $('#y-rm').hidden = $('#m-rm').hidden = $('#y-rp').hidden = $('#m-rp').hidden = !S.sel;
+// a month box (yearly) or a day cell (monthly) can hold several photos: S.groups lists them, oldest first
+function groupOf(p) { const g = S.groups; return (Array.isArray(g) ? g : Object.values(g || {})).find(a => a.includes(p)) || []; }
+const badge = n => { const c = document.createElement('span'); c.className = 'cnt'; c.textContent = n; return c; };
+function paintPop() {
+  const wrap = $(S.view === 'yearly' ? '#yearly .wrap' : S.view === 'monthly' ? '#monthly .wrap' : 'body'); if (!wrap || wrap === document.body) return;
+  let pop = wrap.querySelector('.gpop');
+  const el = S.sel && [...wrap.querySelectorAll('.yb,.cell')].find(e => e._g && e._g.includes(S.sel));
+  if (!el) { if (pop) { pop.hidden = true; pop._g = null; } return; }
+  const g = el._g, wasOpen = !!pop && !pop.hidden;
+  if (!pop) { pop = document.createElement('div'); pop.className = 'gpop'; pop.setAttribute('role', 'dialog'); wrap.append(pop); }
+  if (pop._g !== g) {
+    const d0 = g[0].date, label = S.view === 'yearly' ? MON[d0.getMonth()] : MON[S.month.m] + ' ' + d0.getDate();
+    pop.setAttribute('aria-label', label + ', ' + g.length + ' photo' + (g.length > 1 ? 's' : ''));
+    pop.innerHTML = '<div class="gt"><span><b>' + label + '</b> · ' + (g.length > 1 ? g.length + ' photos, tap one to pick it' : '1 photo') + '</span></div>' +
+      (g.length > 1 ? '<div class="gstrip"></div>' : '') + '<div class="gact"><button class="act" data-a="rp">replace</button><button class="act" data-a="rm">delete</button><button class="act" data-a="x">done</button></div>';
+    const strip = pop.querySelector('.gstrip');
+    if (strip) g.forEach((p, i) => { const b = document.createElement('button'); b.className = 'tp'; b.setAttribute('aria-label', label + ' photo ' + (i + 1) + ' of ' + g.length); const im = new Image(); im.src = p.thumb; im.alt = ''; const n = document.createElement('i'); n.textContent = i + 1; b.append(im, n); b._p = p; b.onclick = () => { S.sel = p; paintSel(); }; strip.append(b); });
+    pop.querySelector('[data-a=rp]').onclick = () => { if (S.sel) $('#rep').click(); };
+    pop.querySelector('[data-a=rm]').onclick = removeSel;
+    pop.querySelector('[data-a=x]').onclick = () => { S.sel = null; paintSel(); };
+    pop._g = g;
+  }
+  pop.querySelectorAll('.tp').forEach(b => b.classList.toggle('sel', b._p === S.sel));
+  pop.hidden = false;
+  // sit next to the tapped photo: below it, or above it when it is low on the page, and never outside the column
+  const wr = wrap.getBoundingClientRect(), br = el.getBoundingClientRect(), gr = el.closest('#ygrid,#mgrid').getBoundingClientRect(), pw = pop.offsetWidth, ph = pop.offsetHeight;
+  const left = Math.max(0, Math.min(br.left - wr.left + br.width / 2 - pw / 2, wr.width - pw));
+  const below = br.top + br.height / 2 < gr.top + gr.height * .55;
+  pop.style.left = left + 'px'; pop.style.top = Math.max(0, below ? br.bottom - wr.top + 8 : br.top - wr.top - ph - 8) + 'px';
+  if (!wasOpen) pop.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 }
-function removeSel() { if (!S.sel) return; S.photos = S.photos.filter(p => p !== S.sel); S.sel = null; renderPage(); }
+function paintSel() {
+  document.querySelectorAll('.yb,.cell').forEach(el => el.classList.toggle('sel', !!el._g && !!S.sel && el._g.includes(S.sel)));
+  $('#y-rm').hidden = $('#m-rm').hidden = $('#y-rp').hidden = $('#m-rp').hidden = !S.sel;
+  paintPop();
+}
+// delete only the chosen photo; if its box still holds several, the next one is selected so you can keep going
+function removeSel() {
+  if (!S.sel) return; const g = groupOf(S.sel), i = g.indexOf(S.sel), rest = g.filter(p => p !== S.sel);
+  S.photos = S.photos.filter(p => p !== S.sel); S.sel = rest.length > 1 ? rest[Math.min(i, rest.length - 1)] : null; renderPage();
+}
 function clampDates() {
   const cy = new Date().getFullYear(), cm = new Date().getMonth();
   S.year = Math.min(cy, Math.max(MINY, S.year));
@@ -681,9 +739,10 @@ function renderYearly() {
   clampDates();
   const m = yearlyModel(S.photos, S.year), g = $('#ygrid');
   $('#y-label').textContent = S.year; $('#y-prev').disabled = S.year <= MINY; $('#y-next').disabled = S.year >= new Date().getFullYear();
-  if (S.sel && !m.by.some(a => a.length && a[a.length - 1] === S.sel)) S.sel = null;
+  if (S.sel && !m.by.some(a => a.includes(S.sel))) S.sel = null;
+  S.groups = m.by;
   g.innerHTML = MON.map(n => '<div class="yc"><span class="ml">' + n + '</span><div class="yb ph"></div></div>').join('');
-  m.by.forEach((a, i) => { if (!a.length) return; const b = g.children[i].querySelector('.yb'); b.className = 'yb'; b._p = a[a.length - 1]; b.tabIndex = 0; b.setAttribute('role', 'button'); b.setAttribute('aria-label', MON[i] + ' photo, select to replace or delete'); const im = new Image(); im.src = b._p.thumb; im.alt = ''; b.append(im); });
+  m.by.forEach((a, i) => { if (!a.length) return; const b = g.children[i].querySelector('.yb'); b.className = 'yb'; b._p = a[a.length - 1]; b._g = a; b.tabIndex = 0; b.setAttribute('role', 'button'); b.setAttribute('aria-label', MON[i] + (a.length > 1 ? ', ' + a.length + ' photos, select to choose one' : ' photo, select to replace or delete')); const im = new Image(); im.src = b._p.thumb; im.alt = ''; b.append(im); if (a.length > 1) b.append(badge(a.length)); });
   $('#y-export').hidden = !m.items.length; $('#yearly .acts').classList.toggle('has', !!m.items.length);
   if (m.items.length) note(m.items.length + ' photos · ' + fmt(m.dur) + ' video · tap a photo to replace or delete it' + (m.left ? ' · ' + MAXP + ' max, ' + m.left + ' left out' : '') + (m.skipped ? ' · ' + m.skipped + ' in other years, use the arrows' : ''), m.left > 0 || m.skipped > 0);
   else note(m.skipped ? m.skipped + ' photos are in other years, use the arrows' : '', m.skipped > 0);
@@ -691,14 +750,15 @@ function renderYearly() {
 }
 function renderMonthly() {
   clampDates();
-  const { y, m } = S.month, mm = monthlyModel(S.photos, y, m), map = {}; mm.items.forEach(it => map[it.d] = it.p);
-  if (S.sel && !Object.values(map).includes(S.sel)) S.sel = null;
+  const { y, m } = S.month, mm = monthlyModel(S.photos, y, m), byDay = {}; mm.items.forEach(it => (byDay[it.d] = byDay[it.d] || []).push(it.p));
+  if (S.sel && !Object.values(byDay).some(a => a.includes(S.sel))) S.sel = null;
+  S.groups = byDay;
   $('#m-label').textContent = MON[m] + ' ' + y; { const n = new Date(); $('#m-prev').disabled = y === MINY && m === 0; $('#m-next').disabled = y === n.getFullYear() && m >= n.getMonth(); } $('#wk').innerHTML = WD.map(n => '<span>' + n + '</span>').join('');
   const g = $('#mgrid'); g.innerHTML = '';
   const rows = matchMedia('(min-width:1000px)').matches ? Math.max(mm.rows, 6) : mm.rows;
   for (let i = 0; i < rows * 7; i++) {
     const d = i - mm.off + 1, el = document.createElement('div'), ok = d >= 1 && d <= mm.dim; el.className = 'cell';
-    if (ok && map[d]) { el._p = map[d]; el.tabIndex = 0; el.setAttribute('role', 'button'); el.setAttribute('aria-label', MON[m] + ' ' + d + ' photo, select to replace or delete'); const im = new Image(); im.src = map[d].thumb; im.alt = ''; el.append(im); }
+    if (ok && byDay[d]) { const a = byDay[d]; el._p = a[a.length - 1]; el._g = a; el.tabIndex = 0; el.setAttribute('role', 'button'); el.setAttribute('aria-label', MON[m] + ' ' + d + (a.length > 1 ? ', ' + a.length + ' photos, select to choose one' : ' photo, select to replace or delete')); const im = new Image(); im.src = el._p.thumb; im.alt = ''; el.append(im); if (a.length > 1) el.append(badge(a.length)); }
     else if (ok) { const n = document.createElement('span'); n.className = 'n'; n.textContent = d; el.append(n); }
     g.append(el);
   }
@@ -712,13 +772,13 @@ matchMedia('(min-width:1000px)').addEventListener('change', () => { if (S.view =
 
 /* ---------- export: record the canvas live in the popup, then preview + download ---------- */
 S.sel = null;
-let blob = null, blobUrl = null, ext = 'webm', busy = false, cancelled = false, dl = null;
+let blob = null, blobUrl = null, ext = 'webm', busy = false, cancelled = false, dl = null, shareMode = false;
 const pickMime = () => ['video/mp4;codecs=avc1.42E01E', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].find(t => window.MediaRecorder && MediaRecorder.isTypeSupported(t)) || '';
 const mnote = t => $('#mnote').textContent = t || '';
 function openModal(title, m) {
   const cv = $('#rc'); cv.width = m.W; cv.height = m.H; $('.stage').style.setProperty('--ar', m.W + '/' + m.H); $('.win').classList.toggle('land', m.W > m.H);
   const v = $('#out'); v.pause(); v.hidden = true; v.removeAttribute('src'); $('#rc').hidden = false;
-  $('#mld').hidden = false; setBar($('#mbar'), 0); $('#dl').disabled = true; mnote('recording takes as long as the video lasts'); $('#mttl').textContent = title;
+  $('#mld').hidden = false; setBar($('#mbar'), 0); $('#dl').disabled = true; $('#dl').textContent = 'download'; $('#dl2').hidden = true; shareMode = false; mnote('recording takes as long as the video lasts'); $('#mttl').textContent = title;
   $('#modal').hidden = false; $('#close').focus(); fitModal();
 }
 function fitModal() {
@@ -764,16 +824,25 @@ async function exportVideo() {
   blob = new Blob(chunks, { type }); blob.nameHint = base; if (blobUrl) URL.revokeObjectURL(blobUrl); blobUrl = URL.createObjectURL(blob);
   const v = $('#out'); v.onloadedmetadata = () => { if (v.duration === Infinity) { v.currentTime = 1e7; v.ontimeupdate = () => { v.ontimeupdate = null; v.currentTime = 0; v.play().catch(() => {}); }; } };
   v.src = blobUrl; $('#rc').hidden = true; v.hidden = false; v.play().catch(() => {});
+  shareMode = canShare(); $('#dl').textContent = shareMode ? 'save to photos' : 'download';
   $('#mld').hidden = true; $('#dl').disabled = false; $('#dl').focus(); fitModal(); $('#mttl').textContent = base + '.' + ext;
-  mnote(ext === 'webm' ? 'saves as .webm here, use Chrome 126+ or Safari for .mp4' : '');
+  mnote(shareMode ? 'tap save to photos, then choose Save Video (iPhone) or Photos / Gallery (Android)' : ext === 'webm' ? 'saves as .webm here, use Chrome 126+ or Safari for .mp4' : '');
 }
-async function download() {
+// phones: the share sheet is the only way a web page can put a video in the photo gallery (it saves files to Downloads/Files, which galleries do not scan)
+function canShare() { try { return matchMedia('(pointer:coarse)').matches && !dl && !!navigator.canShare && navigator.canShare({ files: [new File([blob], 'dump.' + ext, { type: blob.type })] }); } catch (e) { return false; } }
+async function saveToPhotos() {
+  const name = blob.nameHint + '.' + ext;
+  try { await navigator.share({ files: [new File([blob], name, { type: blob.type })], title: name }); mnote('if you chose Save Video, it is in your Photos now'); }
+  catch (e) { if (e && e.name === 'AbortError') return; mnote('couldn’t open the share sheet, use save as file'); $('#dl2').hidden = false; }
+}
+function download() { if (!blob) return; if (shareMode) { saveToPhotos(); return; } fileDownload(); }
+async function fileDownload() {
   if (!blob) return; const name = blob.nameHint + '.' + ext;
   if (dl) { try { await dl.save({ filename: name, data: blob }); mnote('saved'); } catch (e) { if (!e || e.code !== 'declined') mnote('couldn’t save: ' + ((e && (e.message || e.code)) || 'unknown error')); } return; }
   const a = document.createElement('a'); a.href = blobUrl; a.download = name; document.body.append(a); a.click(); a.remove(); mnote('if nothing downloaded, long-press the video to save it');
 }
 document.querySelectorAll('.wc').forEach(b => b.onclick = closeModal);
-$('#close').onclick = closeModal; $('#dl').onclick = download;
+$('#close').onclick = closeModal; $('#dl').onclick = download; $('#dl2').onclick = fileDownload;
 $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') closeModal(); });
 $('#out').onclick = e => { const v = e.currentTarget; v.paused ? v.play() : v.pause(); };
 addEventListener('keydown', e => { if (e.key !== 'Escape') return; if (!$('#modal').hidden) closeModal(); else if (S.sel) { S.sel = null; paintSel(); } });
@@ -793,11 +862,14 @@ document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { bump(b.d
 $('#demoBtn').onclick = () => { if (demo) { demoIdx = (demoIdx + 1) % demo.length; demoT0 = performance.now(); } };
 $('#brand').onclick = () => { if (!$('#modal').hidden) closeModal(); go('home'); };
 document.querySelectorAll('[data-pick]').forEach(b => b.onclick = () => $('#files').click());
-const selectBox = e => { const el = e.target.closest('.yb:not(.ph),.cell'); if (!el || !el._p) return; S.sel = S.sel === el._p ? null : el._p; paintSel(); };
+const selectBox = e => { const el = e.target.closest('.yb:not(.ph),.cell'); if (!el || !el._g) return; S.sel = el._g.includes(S.sel) ? null : el._g[el._g.length - 1]; paintSel(); };
 $('#ygrid').onclick = e => { if (e.target.closest('.yb.ph')) $('#files').click(); else selectBox(e); };
 $('#mgrid').onclick = selectBox;
-['#ygrid', '#mgrid'].forEach(q => $(q).addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target._p) { e.preventDefault(); e.target.click(); } }));
+['#ygrid', '#mgrid'].forEach(q => $(q).addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target._g) { e.preventDefault(); e.target.click(); } }));
 $('#y-rm').onclick = $('#m-rm').onclick = removeSel;
+// tap anywhere else to close the panel (composedPath: the tapped button may already have been replaced by a redraw)
+document.addEventListener('click', e => { if (S.sel && !e.composedPath().some(n => n.matches && n.matches('.gpop,.yb,.cell,.acts,#modal'))) { S.sel = null; paintSel(); } });
+addEventListener('resize', () => { if (S.sel) paintPop(); });
 $('#y-rp').onclick = $('#m-rp').onclick = () => { if (S.sel) $('#rep').click(); };
 $('#rep').onchange = async e => {
   const f = e.target.files[0]; e.target.value = ''; const old = S.sel; if (!f || !old) return;
