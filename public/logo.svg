@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="dumpr" shape-rendering="crispEdges">
+  <title>dumpr</title>
+  <rect width="64" height="64" fill="#000"/>
+  <!-- offset shadow, same as the window buttons on the site -->
+  <rect x="9" y="12" width="48" height="42" fill="#fff"/>
+  <!-- window -->
+  <rect x="5" y="8" width="48" height="42" fill="#000" stroke="#fff" stroke-width="3"/>
+  <!-- title bar with a close button -->
+  <rect x="5" y="8" width="48" height="10" fill="#fff"/>
+  <rect x="9" y="11" width="12" height="4" fill="#000"/>
+  <rect x="44" y="10" width="6" height="6" fill="#000"/>
+  <!-- the photo: a paper-cut star -->
+  <polygon points="28.0,20.0 31.3,29.0 40.8,29.3 33.3,35.2 35.9,44.4 28.0,39.1 20.1,44.4 22.7,35.2 15.2,29.3 24.7,29.0" fill="#fff" shape-rendering="geometricPrecision"/>
+</svg>

@@ -9,3 +9,5 @@ node_modules/
 # your original sample photos stay on your computer (they can carry GPS data); only the processed copy inside public/index.html is published
 samples/*
 !samples/README.md
+
+.vercel
