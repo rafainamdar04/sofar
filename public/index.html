@@ -92,8 +92,6 @@ body::after{content:'';position:fixed;inset:0;pointer-events:none;z-index:-1;bac
 #home h1{font:500 var(--t38)/1.1 var(--f);letter-spacing:-.045em;margin:0;max-width:14ch;text-wrap:balance}
 .sub{margin:0;font-size:clamp(1.125rem,1rem + .3vw,1.25rem);line-height:1.5;color:var(--mute);max-width:36ch}
 .opts{display:flex;justify-content:center;align-items:center;gap:var(--s2) var(--s8);flex-wrap:wrap}
-.pick{display:flex;flex-direction:column;align-items:center;gap:var(--s2)}
-.pk{margin:0;font-size:var(--t14);line-height:1.5;color:var(--mute)}
 .opt{font-size:var(--t20);letter-spacing:-.02em;min-height:48px;transition:color .18s,text-decoration-color .18s}
 .opt:hover,.opt:focus-visible{text-decoration-color:currentColor}
 .opt[data-go=yearly]:hover{color:var(--pink)}
@@ -142,7 +140,6 @@ body::after{content:'';position:fixed;inset:0;pointer-events:none;z-index:-1;bac
   .hl{grid-area:hl;align-items:flex-start;gap:var(--s6)}
   #home h1{font-size:clamp(2.5rem,1rem + min(4.6vw,8vh),6rem);max-width:none}
   .opts{justify-content:flex-start;gap:var(--s2) var(--s8)}
-  .pick{align-items:flex-start}
   .demo-cell{grid-area:demo;position:relative;overflow:visible;width:var(--L);height:auto;grid-template-rows:auto auto;row-gap:var(--s3);justify-items:start}
   .devbox{width:var(--L);height:var(--L)}
   /* the phone hugs the left of its cell; turning to landscape shifts it right so it stays inside the cell */
@@ -166,13 +163,10 @@ body::after{content:'';position:fixed;inset:0;pointer-events:none;z-index:-1;bac
   <div class="wrap">
     <div class="hl">
       <h1>photo dumps,<br> made easy</h1>
-      <p class="sub">make a date-sorted reel from your photos.</p>
-      <div class="pick">
-        <p class="pk" id="pk">make your pick:</p>
-        <div class="opts" role="group" aria-labelledby="pk">
-          <button class="opt act" data-go="yearly">yearly dump</button>
-          <button class="opt act" data-go="monthly">monthly dump</button>
-        </div>
+      <p class="sub" id="pk">make your pick:</p>
+      <div class="opts" role="group" aria-labelledby="pk">
+        <button class="opt act" data-go="yearly">yearly dump</button>
+        <button class="opt act" data-go="monthly">monthly dump</button>
       </div>
     </div>
     <section class="demo-cell" aria-label="demo">
