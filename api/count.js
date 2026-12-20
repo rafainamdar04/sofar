@@ -2,7 +2,7 @@
 //   POST /api/count  adds 1 (called by the page when a video finishes). Stores a bare number, nothing about the visitor.
 //   GET  /api/count  returns {"exports": N} (shown in the page footer).
 // Storage: Upstash Redis from the Vercel Marketplace (sets KV_REST_API_URL and KV_REST_API_TOKEN).
-const KEY = 'dumpr:exports';
+const KEY = 'sofar:exports';
 const URL_ = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
 const TOKEN = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
 

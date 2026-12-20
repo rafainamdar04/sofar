@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builds public/index.html and vercel.json from src/dumpr.html.
+"""Builds public/index.html and vercel.json from src/sofar.html.
 
   python3 build.py             # normal build
   python3 build.py --artifact out.html [--samples some.json]   # Claude-artifact variant (keeps owner stats)
@@ -59,7 +59,7 @@ def sample_images():
 def main():
     a = sys.argv[1:]
     artifact = a[a.index('--artifact') + 1] if '--artifact' in a else None
-    src = (root / 'src' / 'dumpr.html').read_text(encoding='utf-8')
+    src = (root / 'src' / 'sofar.html').read_text(encoding='utf-8')
     art = (root / 'src' / 'art.json').read_text(encoding='utf-8')
     if '--samples' in a: samples = pathlib.Path(a[a.index('--samples') + 1]).read_text(encoding='utf-8')
     else: samples = json.dumps(sample_images())
@@ -76,10 +76,9 @@ def main():
         h = h.replace(x, y)
     h = h.replace("try { if (window.claude && claude.use) claude.use('downloads').then(d => dl = d).catch(() => {}); } catch (e) {}\n", '')
     # public export counter (see api/count.js): POST when a video finishes, GET to show the total in the footer
-    counter = ("const exportDone = () => { try { fetch('/api/count', { method: 'POST', keepalive: true }).catch(() => {}); } catch (e) {} };\n"
-               "fetch('/api/count').then(r => r.ok ? r.json() : Promise.reject()).then(d => { const el = document.getElementById('exp-count'); el.textContent = d.exports.toLocaleString() + (d.exports === 1 ? ' video exported' : ' videos exported'); el.hidden = false; }).catch(() => {});")
+    counter = "const exportDone = () => { try { fetch('/api/count', { method: 'POST', keepalive: true }).catch(() => {}); } catch (e) {} };"
     h = h.replace('const exportDone = () => {}; // EXPORT_HOOK (build.py swaps in the real counter for the Vercel build)', counter)
-    h = h.replace('__ANALYTICS_NOTE__', 'page views and exported videos are counted as plain numbers. no cookies, nothing about your photos.')
+    h = h.replace('__ANALYTICS_NOTE__', 'page views and exports are plain counts. no cookies, nothing about your photos.')
     h = h.replace('</body>', '<script>window.va=window.va||function(){(window.vaq=window.vaq||[]).push(arguments)};</script>\n<script defer src="/_vercel/insights/script.js"></script>\n</body>')
 
     hashes = ["'sha256-" + base64.b64encode(hashlib.sha256(m.group(1).encode()).digest()).decode() + "'" for m in re.finditer(r'<script>(.*?)</script>', h, flags=re.S)]

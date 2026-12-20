@@ -1,4 +1,4 @@
-# Deploying dumpr: GitHub, sample photos, Vercel, your domain
+# Deploying sofar: GitHub, sample photos, Vercel, your domain
 
 Everything here is click-by-click. Windows commands use `py`; on Mac/Linux use `python3`.
 
@@ -10,7 +10,7 @@ Everything here is click-by-click. Windows commands use `py`; on Mac/Linux use `
 ## Run it on your own machine first (VS Code)
 
 1. Install VS Code, Git and Python (tick "Add Python to PATH" in the Python installer).
-2. Unzip `dumpr-repo.zip`. In VS Code: File, Open Folder, pick the `repo` folder.
+2. Unzip `sofar-repo.zip`. In VS Code: File, Open Folder, pick the `repo` folder.
 3. Terminal, New Terminal, then run `py -m http.server 8000 --directory public`
    (on Mac or Linux: `python3 -m http.server 8000 --directory public`).
 4. Open http://localhost:8000 in your browser. That is the real site.
@@ -26,7 +26,7 @@ Two things look different on localhost and that is expected:
 
 ### Changing the site
 
-Edit `src/dumpr.html`. Then always run `py build.py` before reloading, because the build
+Edit `src/sofar.html`. Then always run `py build.py` before reloading, because the build
 writes `public/index.html` and recalculates the script fingerprints in `vercel.json`. If you
 skip the build, the deployed page will be blocked by its own security policy.
 
@@ -37,9 +37,9 @@ skip the build, the deployed page will be blocked by its own security policy.
 
 1. Install GitHub Desktop (desktop.github.com) and sign in.
 2. File, Options, Git: set Name to `rafa` and Email to the **noreply address** from step 0.
-3. Unzip `dumpr-repo.zip`. In GitHub Desktop choose File, Add local repository, pick the unzipped `repo` folder. If it says it is not a repository, click **create a repository** and accept.
+3. Unzip `sofar-repo.zip`. In GitHub Desktop choose File, Add local repository, pick the unzipped `repo` folder. If it says it is not a repository, click **create a repository** and accept.
 4. Commit all files with the message `first commit`.
-5. Click **Publish repository**. Name it `dumpr`. **Untick "Keep this code private"** if you want it public (Vercel works with either). Publish.
+5. Click **Publish repository**. Name it `sofar`. **Untick "Keep this code private"** if you want it public (Vercel works with either). Publish.
 
 **Command line instead**
 
@@ -50,11 +50,11 @@ git config user.name "rafa"
 git config user.email "<your-noreply-address>"
 git add .
 git commit -m "first commit"
-git remote add origin https://github.com/<your-username>/dumpr.git
+git remote add origin https://github.com/<your-username>/sofar.git
 git push -u origin main
 ```
 
-(Create the empty `dumpr` repo on github.com first, with no README or licence ticked.)
+(Create the empty `sofar` repo on github.com first, with no README or licence ticked.)
 
 Do **not** use drag-and-drop upload on github.com for the whole folder: it ignores `.gitignore` and would publish the originals in `samples/`.
 
@@ -65,8 +65,8 @@ Do **not** use drag-and-drop upload on github.com for the whole folder: it ignor
    `git config user.name "rafa"` and `git config user.email "ID+username@users.noreply.github.com"`
 3. `git init -b main`, then `git status`. Check that nothing from `samples/` except README.md is listed.
 4. `git add .` then `git commit -m "first commit"`.
-5. Create an empty repo named `dumpr` on github.com (no README, no licence), then:
-   `git remote add origin https://github.com/YOURUSERNAME/dumpr.git` and `git push -u origin main`
+5. Create an empty repo named `sofar` on github.com (no README, no licence), then:
+   `git remote add origin https://github.com/YOURUSERNAME/sofar.git` and `git push -u origin main`
    (a browser sign-in opens the first time; never paste a password into the terminal).
 6. After any change: `py build.py`, then `git add .`, `git commit -m "what changed"`, `git push`. Vercel redeploys by itself.
 
@@ -85,7 +85,7 @@ Rebuild (`py build.py`) every time you change anything under `src/` or `samples/
 ## 3. Deploy on Vercel
 
 1. vercel.com, Sign up, **Continue with GitHub**. The free Hobby plan is for personal, non-commercial use, which fits a passion project.
-2. Add New, Project, import `dumpr`. When asked about repository access, choose **Only select repositories** and pick just this one.
+2. Add New, Project, import `sofar`. When asked about repository access, choose **Only select repositories** and pick just this one.
 3. Settings on the import page: Framework Preset **Other**. Build Command and Install Command empty. **Output Directory: `public`** (`vercel.json` already says this; if the form shows something else, set it to `public`).
 4. Deploy. Open the `...vercel.app` address and click through yearly and monthly.
 5. Project, Analytics, **Enable** Web Analytics. This gives you real visitor counts, without cookies.
@@ -112,12 +112,12 @@ Alternative: change the registrar's nameservers to Vercel's. It is simpler but m
 
 ## Where your visitor stats live
 
-The "stats" page inside the Claude version of dumpr does not exist on your deployed site, and
+The "stats" page inside the Claude version of sofar does not exist on your deployed site, and
 it could not: it counts signed-in Claude users, not web visitors. The deployed build strips
 that page out. Your real numbers come from Vercel Web Analytics instead.
 
 To see them:
-1. Go to vercel.com and open your `dumpr` project.
+1. Go to vercel.com and open your `sofar` project.
 2. Click the **Analytics** tab.
 
 It shows visitors, page views, which pages, where people came from, country, browser and
