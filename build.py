@@ -76,16 +76,21 @@ def main():
         h = h.replace(x, y)
     h = h.replace("try { if (window.claude && claude.use) claude.use('downloads').then(d => dl = d).catch(() => {}); } catch (e) {}\n", '')
     # public export counter (see api/count.js): POST when a video finishes, GET to show the total in the footer
-    counter = "const exportDone = () => { try { fetch('/api/count', { method: 'POST', keepalive: true }).catch(() => {}); } catch (e) {} };"
+    counter = ("const hit = k => { try { fetch('/api/count?k=' + k, { method: 'POST', keepalive: true }).catch(() => {}); } catch (e) {} };"
+               " const exportDone = () => hit('export');"
+               # one visit per browser tab session (sessionStorage, no cookie), then show the public totals in the footer
+               " try { if (!sessionStorage.getItem('sv')) { sessionStorage.setItem('sv', '1'); hit('visit'); } } catch (e) {}"
+               " fetch('/api/count').then(r => r.ok ? r.json() : null).then(d => { if (!d) return; const el = document.getElementById('stats'), f = n => Number(n || 0).toLocaleString('en');"
+               " el.textContent = f(d.exports) + (d.exports == 1 ? ' video' : ' videos') + ' made · ' + f(d.visits) + (d.visits == 1 ? ' visit' : ' visits') + ' · '; el.hidden = false; }).catch(() => {});")
     h = h.replace('const exportDone = () => {}; // EXPORT_HOOK (build.py swaps in the real counter for the Vercel build)', counter)
     h = h.replace('__ANALYTICS_NOTE__', 'page views and exports are plain counts. no cookies, nothing about your photos.')
     h = h.replace('</body>', '<script>window.va=window.va||function(){(window.vaq=window.vaq||[]).push(arguments)};</script>\n<script defer src="/_vercel/insights/script.js"></script>\n</body>')
 
     hashes = ["'sha256-" + base64.b64encode(hashlib.sha256(m.group(1).encode()).digest()).decode() + "'" for m in re.finditer(r'<script>(.*?)</script>', h, flags=re.S)]
-    csp = '; '.join(["default-src 'none'", "script-src 'self' " + ' '.join(hashes), "style-src 'unsafe-inline'", "img-src 'self' data: blob:", "media-src 'self' blob:", "connect-src 'self'", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'", "object-src 'none'"])
+    csp = '; '.join(["default-src 'none'", "script-src 'self' " + ' '.join(hashes), "style-src 'unsafe-inline'", "img-src 'self' data: blob:", "media-src 'self' blob:", "connect-src 'self'", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'", "object-src 'none'", "require-trusted-types-for 'script'", "trusted-types sofar", "upgrade-insecure-requests"])
     (root / 'public').mkdir(exist_ok=True)
     (root / 'public' / 'index.html').write_text(h, encoding='utf-8', newline='\n')
-    sec = [{"key": "Content-Security-Policy", "value": csp}, {"key": "Strict-Transport-Security", "value": "max-age=63072000"}, {"key": "X-Content-Type-Options", "value": "nosniff"}, {"key": "Referrer-Policy", "value": "strict-origin-when-cross-origin"}, {"key": "Permissions-Policy", "value": "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()"}, {"key": "Cross-Origin-Opener-Policy", "value": "same-origin"}, {"key": "X-Frame-Options", "value": "DENY"}]
+    sec = [{"key": "Content-Security-Policy", "value": csp}, {"key": "Strict-Transport-Security", "value": "max-age=63072000; includeSubDomains"}, {"key": "X-Content-Type-Options", "value": "nosniff"}, {"key": "Referrer-Policy", "value": "strict-origin-when-cross-origin"}, {"key": "Permissions-Policy", "value": "camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), bluetooth=(), hid=(), midi=(), magnetometer=(), gyroscope=(), accelerometer=(), display-capture=()"}, {"key": "Cross-Origin-Opener-Policy", "value": "same-origin"}, {"key": "Cross-Origin-Resource-Policy", "value": "same-origin"}, {"key": "Cross-Origin-Embedder-Policy", "value": "require-corp"}, {"key": "X-Frame-Options", "value": "DENY"}]
     (root / 'vercel.json').write_text(json.dumps({"$schema": "https://openapi.vercel.sh/vercel.json", "framework": None, "outputDirectory": "public", "cleanUrls": True, "trailingSlash": False, "headers": [{"source": "/(.*)", "headers": sec}]}, indent=2) + '\n', encoding='utf-8', newline='\n')
     print('NOTE: only public/index.html and vercel.json go to GitHub. The originals in samples/ stay on your computer (they are git-ignored).')
     print('built public/index.html', len(h) // 1024, 'KB;', len(hashes), 'script hashes in vercel.json')

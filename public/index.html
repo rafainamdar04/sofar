@@ -44,6 +44,8 @@ body::after{content:'';position:fixed;inset:0;pointer-events:none;z-index:-1;bac
 .site-foot{margin-top:var(--s6)}
 .sf{max-width:calc(var(--maxw) + 2 * var(--pad));margin:0 auto;min-height:var(--fh);display:flex;align-items:center;padding:var(--s2) max(var(--pad),env(safe-area-inset-right)) calc(var(--s2) + env(safe-area-inset-bottom)) max(var(--pad),env(safe-area-inset-left))}
 .sf p{margin:0;font-size:var(--t12);line-height:1.5;color:var(--mute)}
+.sf .fl{color:var(--mute);text-decoration:underline;text-underline-offset:3px}
+.sf .fl:hover{color:#fff}
 .foot-line{color:var(--mute);font-size:var(--t14);text-align:center;padding:0 var(--s4) calc(var(--s8) + env(safe-area-inset-bottom));margin:0}
 .note{color:var(--mute);font-size:var(--t14);line-height:1.4;margin:var(--s3) 0 0;min-height:20px;display:flex;align-items:center;gap:var(--s2)}
 .note .nb{height:14px;width:auto;flex:none}
@@ -161,7 +163,7 @@ body::after{content:'';position:fixed;inset:0;pointer-events:none;z-index:-1;bac
   <div class="wrap">
     <div class="hl">
       <h1>photo dumps,<br> made easy</h1>
-      <p class="sub">make a date-sorted reel from your photos. nothing leaves your device.</p>
+      <p class="sub">make a date-sorted reel from your photos.</p>
       <div class="opts">
         <button class="opt act" data-go="yearly">yearly dump</button>
         <button class="opt act" data-go="monthly">monthly dump</button>
@@ -441,13 +443,16 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;background:#fff;borde
   </div></div>
 </div>
 
-<footer class="site-foot"><div class="sf"><p>made with love by rafa</p></div></footer>
+<footer class="site-foot"><div class="sf"><p><span id="stats" hidden></span>made with love by rafa · <a class="fl" href="/privacy">privacy</a></p></div></footer>
 
 <input type="file" id="files" accept="image/*" multiple hidden>
 <input type="file" id="rep" accept="image/*" hidden>
 
 <script>
 (() => {
+// Trusted Types: the CSP only lets HTML into the page through this one policy
+const TT = window.trustedTypes && trustedTypes.createPolicy ? trustedTypes.createPolicy('sofar', { createHTML: s => s }) : null;
+const html = s => TT ? TT.createHTML(s) : s;
 const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const WD = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
 const $ = s => document.querySelector(s);
@@ -581,8 +586,10 @@ async function loadPhoto(file) {
 }
 const note = (t, warn) => { const n = S.view === 'monthly' ? $('#m-note') : $('#y-note'); if (!n) return; n.textContent = ''; if (warn && t) { const i = new Image(); i.src = SPR.bangS; i.className = 'nb'; i.alt = ''; n.append(i); } n.append(t || ''); };
 async function addFiles(list) {
-  const files = [...list].filter(f => f.type.startsWith('image/') || /\.(jpe?g|png|webp|heic|heif)$/i.test(f.name));
-  if (!files.length) return;
+  const MAXF = 300, MAXB = 50 * 1024 * 1024;   // guard: a huge pick or file can't freeze the tab
+  const imgs = [...list].filter(f => f.type.startsWith('image/') || /\.(jpe?g|png|webp|heic|heif)$/i.test(f.name));
+  const files = imgs.filter(f => f.size <= MAXB).slice(0, MAXF), dropped = imgs.length - files.length;
+  if (!files.length) { if (dropped) note(dropped + ' skipped, photos must be under 50 MB', true); return; }
   let done = 0, bad = 0; const q = files.slice(), out = [];
   note('reading 0/' + files.length);
   const worker = async () => { while (q.length) { try { out.push(await loadPhoto(q.shift())); } catch (e) { bad++; } note('reading ' + (++done) + '/' + files.length); } };
@@ -593,7 +600,7 @@ async function addFiles(list) {
   const cy = TODAY.getFullYear(), ck = cy * 12 + TODAY.getMonth();
   const ys = Object.keys(ym).filter(y => +y >= MINY && +y <= cy).sort((a, b) => ym[a] - ym[b] || a - b); if (ys.length) S.year = +ys.pop();
   const ks = Object.keys(mo).map(Number).filter(k => k >= MINY * 12 && k <= ck).sort((a, b) => mo[a] - mo[b] || a - b); if (ks.length) { const k = ks.pop(); S.month = { y: Math.floor(k / 12), m: k % 12 }; }
-  renderPage(); if (bad) note(bad + ' skipped, this browser can’t open that format', true);
+  renderPage(); if (bad) note(bad + ' skipped, this browser can’t open that format', true); else if (dropped) note(dropped + ' skipped, max ' + MAXF + ' photos, 50 MB each', true);
 }
 
 /* ---------- video: colours, fonts, interval (these only change the exported video) ---------- */
@@ -813,7 +820,7 @@ new IntersectionObserver(es => { demoSeen = es[es.length - 1].isIntersecting; de
 /* ---------- customize (video only) ---------- */
 const custs = [];
 function makeCust(host, kind) {
-  host.innerHTML = '<div class="ci"><canvas class="cprev ' + kind + '"></canvas><div class="copts"><div class="ct">Customize video</div><div class="crow"><label>Background</label><span data-k="bg"></span></div><div class="crow"><label>Text</label><span data-k="fg"></span></div><div class="crow"><label>Font</label><span data-k="font"></span></div><div class="crow"><label>Interval</label><span class="iv"><input type="range" min="0.1" max="1" step="0.1" aria-label="seconds between photos"><output></output></span></div></div></div>';
+  host.innerHTML = html('<div class="ci"><canvas class="cprev ' + kind + '"></canvas><div class="copts"><div class="ct">Customize video</div><div class="crow"><label>Background</label><span data-k="bg"></span></div><div class="crow"><label>Text</label><span data-k="fg"></span></div><div class="crow"><label>Font</label><span data-k="font"></span></div><div class="crow"><label>Interval</label><span class="iv"><input type="range" min="0.1" max="1" step="0.1" aria-label="seconds between photos"><output></output></span></div></div></div>');
   ['bg', 'fg'].forEach(k => { const el = host.querySelector('[data-k=' + k + ']'); PAL.forEach(([n, col]) => { const b = document.createElement('button'); b.className = 'sw'; b.style.setProperty('--c', col); b.title = n; b.setAttribute('aria-label', (k === 'bg' ? 'background ' : 'text ') + n); b.dataset.v = col; b.onclick = () => pick(k, col); el.append(b); }); });
   const fe = host.querySelector('[data-k=font]'); fe.setAttribute('role', 'radiogroup'); fe.setAttribute('aria-label', 'font');
   Object.entries(FONTS).forEach(([id, f]) => {
@@ -852,8 +859,8 @@ function paintPop() {
   if (pop._g !== g) {
     const d0 = g[0].date, label = S.view === 'yearly' ? MON[d0.getMonth()] : MON[S.month.m] + ' ' + d0.getDate();
     pop.setAttribute('aria-label', label + ', ' + g.length + ' photo' + (g.length > 1 ? 's' : ''));
-    pop.innerHTML = '<div class="gt"><span><b>' + label + '</b> · ' + (g.length > 1 ? g.length + ' photos, tap one to pick it' : '1 photo') + '</span></div>' +
-      (g.length > 1 ? '<div class="gstrip"></div>' : '') + '<div class="gact"><button class="act" data-a="rp">replace</button><button class="act" data-a="rm">delete</button><button class="act" data-a="x">done</button></div>';
+    pop.innerHTML = html('<div class="gt"><span><b>' + label + '</b> · ' + (g.length > 1 ? g.length + ' photos, tap one to pick it' : '1 photo') + '</span></div>' +
+      (g.length > 1 ? '<div class="gstrip"></div>' : '') + '<div class="gact"><button class="act" data-a="rp">replace</button><button class="act" data-a="rm">delete</button><button class="act" data-a="x">done</button></div>');
     const strip = pop.querySelector('.gstrip');
     if (strip) g.forEach((p, i) => { const b = document.createElement('button'); b.className = 'tp'; b.setAttribute('aria-label', label + ' photo ' + (i + 1) + ' of ' + g.length); const im = new Image(); im.src = p.thumb; im.alt = ''; const n = document.createElement('i'); n.textContent = i + 1; b.append(im, n); b._p = p; b.onclick = () => { S.sel = p; paintSel(); }; strip.append(b); });
     pop.querySelector('[data-a=rp]').onclick = () => { if (S.sel) $('#rep').click(); };
@@ -891,11 +898,11 @@ function renderYearly() {
   $('#y-label').textContent = S.year; $('#y-prev').disabled = S.year <= MINY; $('#y-next').disabled = S.year >= new Date().getFullYear();
   if (S.sel && !m.by.some(a => a.includes(S.sel))) S.sel = null;
   S.groups = m.by;
-  g.innerHTML = MON.map(n => '<div class="yc"><span class="ml">' + n + '</span><div class="yb ph"></div></div>').join('');
+  g.innerHTML = html(MON.map(n => '<div class="yc"><span class="ml">' + n + '</span><div class="yb ph"></div></div>').join(''));
   m.by.forEach((a, i) => { if (!a.length) return; const b = g.children[i].querySelector('.yb'); b.className = 'yb'; b._p = a[a.length - 1]; b._g = a; b.tabIndex = 0; b.setAttribute('role', 'button'); b.setAttribute('aria-label', MON[i] + (a.length > 1 ? ', ' + a.length + ' photos, select to choose one' : ' photo, select to replace or delete')); const im = new Image(); im.src = b._p.thumb; im.alt = ''; b.append(im); if (a.length > 1) b.append(badge(a.length)); });
   $('#y-export').hidden = !m.items.length; $('#yearly .acts').classList.toggle('has', !!m.items.length); $('#yearly [data-pick]').textContent = m.items.length ? 'change photos' : 'select photos';
   if (m.items.length) note('tap a photo to change or delete' + (m.left ? ' · ' + MAXP + ' max, ' + m.left + ' left out' : '') + (m.skipped ? ' · ' + m.skipped + ' in other years, use the arrows' : ''), m.left > 0 || m.skipped > 0);
-  else note(m.skipped ? m.skipped + ' photos are in other years, use the arrows' : 'tap a day or month to add photos', m.skipped > 0);
+  else note(m.skipped ? m.skipped + ' photos are in other years, use the arrows' : '', m.skipped > 0);
   paintSel();
 }
 function renderMonthly() {
@@ -903,8 +910,8 @@ function renderMonthly() {
   const { y, m } = S.month, mm = monthlyModel(S.photos, y, m), byDay = {}; mm.items.forEach(it => (byDay[it.d] = byDay[it.d] || []).push(it.p));
   if (S.sel && !Object.values(byDay).some(a => a.includes(S.sel))) S.sel = null;
   S.groups = byDay;
-  $('#m-label').textContent = MON[m] + ' ' + y; { const n = new Date(); $('#m-prev').disabled = y === MINY && m === 0; $('#m-next').disabled = y === n.getFullYear() && m >= n.getMonth(); } $('#wk').innerHTML = WD.map(n => '<span>' + n + '</span>').join('');
-  const g = $('#mgrid'); g.innerHTML = ''; g.style.setProperty('--rows', mm.rows);
+  $('#m-label').textContent = MON[m] + ' ' + y; { const n = new Date(); $('#m-prev').disabled = y === MINY && m === 0; $('#m-next').disabled = y === n.getFullYear() && m >= n.getMonth(); } $('#wk').innerHTML = html(WD.map(n => '<span>' + n + '</span>').join(''));
+  const g = $('#mgrid'); g.replaceChildren(); g.style.setProperty('--rows', mm.rows);
   const rows = mm.rows;   // only the weeks this month needs
   for (let i = 0; i < rows * 7; i++) {
     const d = i - mm.off + 1, el = document.createElement('div'), ok = d >= 1 && d <= mm.dim; el.className = 'cell';
@@ -914,7 +921,7 @@ function renderMonthly() {
   }
   $('#m-export').hidden = !mm.items.length; $('#monthly .acts').classList.toggle('has', !!mm.items.length); $('#monthly [data-pick]').textContent = mm.items.length ? 'change photos' : 'select photos';
   if (mm.items.length) note('tap a photo to change or delete' + (mm.left ? ' · ' + MAXP + ' max, ' + mm.left + ' left out' : ''), mm.left > 0);
-  else note('tap a day or month to add photos');
+  else note('');
   paintSel();
 }
 function renderPage() { if (S.view === 'yearly') renderYearly(); else if (S.view === 'monthly') renderMonthly(); refreshCust(); }
@@ -944,7 +951,7 @@ function fitModal() {
 addEventListener('resize', fitModal);
 { let fh = 0, busyFit = false; new ResizeObserver(() => { const h = $('.win').offsetHeight; if (busyFit || h === fh) return; busyFit = true; fitModal(); fh = $('.win').offsetHeight; setTimeout(() => busyFit = false, 50); }).observe($('.win')); }
 function closeModal() { cancelled = true; $('#out').pause(); $('#modal').hidden = true; }
-const exportDone = () => { try { fetch('/api/count', { method: 'POST', keepalive: true }).catch(() => {}); } catch (e) {} };
+const hit = k => { try { fetch('/api/count?k=' + k, { method: 'POST', keepalive: true }).catch(() => {}); } catch (e) {} }; const exportDone = () => hit('export'); try { if (!sessionStorage.getItem('sv')) { sessionStorage.setItem('sv', '1'); hit('visit'); } } catch (e) {} fetch('/api/count').then(r => r.ok ? r.json() : null).then(d => { if (!d) return; const el = document.getElementById('stats'), f = n => Number(n || 0).toLocaleString('en'); el.textContent = f(d.exports) + (d.exports == 1 ? ' video' : ' videos') + ' made · ' + f(d.visits) + (d.visits == 1 ? ' visit' : ' visits') + ' · '; el.hidden = false; }).catch(() => {});
 async function exportVideo() {
   if (busy) return;
   const cvs = $('#rc');
@@ -1021,6 +1028,7 @@ addEventListener('resize', () => { if (S.sel) paintPop(); });
 $('#y-rp').onclick = $('#m-rp').onclick = () => { if (S.sel) $('#rep').click(); };
 $('#rep').onchange = async e => {
   const f = e.target.files[0]; e.target.value = ''; const old = S.sel; if (!f || !old) return;
+  if (f.size > 50 * 1024 * 1024) { note('that photo is over 50 MB', true); return; }
   note('replacing…');
   try { const np = await loadPhoto(f); np.date = old.date; const i = S.photos.indexOf(old); if (i < 0) return; S.photos[i] = np; S.sel = np; renderPage(); note('photo replaced, it keeps the same date'); }
   catch (er) { renderPage(); note('couldn’t open that photo, try a JPG or PNG', true); }
@@ -1045,7 +1053,7 @@ const startView = ['yearly', 'monthly'].includes(location.hash.slice(1)) ? locat
   go(startView);
   if (reduce) { finish(); return; }
   const g = $('#grain'), gx = g.getContext('2d'), im = gx.createImageData(256, 256), tt = $('#ltitle'), sc = $('#scratch'), lb = $('#lbar');
-  tt.innerHTML = 'sofar'.split('').map(ch => '<span>' + ch + '</span>').join(''); const sp = [...tt.children];
+  tt.innerHTML = html('sofar'.split('').map(ch => '<span>' + ch + '</span>').join('')); const sp = [...tt.children];
   let start = performance.now(), last = 0, leaving = false;
   const leave = () => { if (leaving) return; leaving = true; setBar(lb, 1); L.classList.add('out'); setTimeout(finish, 750); };
   L.onclick = leave;
