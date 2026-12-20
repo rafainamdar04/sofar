@@ -92,6 +92,8 @@ body::after{content:'';position:fixed;inset:0;pointer-events:none;z-index:-1;bac
 #home h1{font:500 var(--t38)/1.1 var(--f);letter-spacing:-.045em;margin:0;max-width:14ch;text-wrap:balance}
 .sub{margin:0;font-size:clamp(1.125rem,1rem + .3vw,1.25rem);line-height:1.5;color:var(--mute);max-width:36ch}
 .opts{display:flex;justify-content:center;align-items:center;gap:var(--s2) var(--s8);flex-wrap:wrap}
+.pick{display:flex;flex-direction:column;align-items:center;gap:var(--s2)}
+.pk{margin:0;font-size:var(--t14);line-height:1.5;color:var(--mute)}
 .opt{font-size:var(--t20);letter-spacing:-.02em;min-height:48px;transition:color .18s,text-decoration-color .18s}
 .opt:hover,.opt:focus-visible{text-decoration-color:currentColor}
 .opt[data-go=yearly]:hover{color:var(--pink)}
@@ -140,6 +142,7 @@ body::after{content:'';position:fixed;inset:0;pointer-events:none;z-index:-1;bac
   .hl{grid-area:hl;align-items:flex-start;gap:var(--s6)}
   #home h1{font-size:clamp(2.5rem,1rem + min(4.6vw,8vh),6rem);max-width:none}
   .opts{justify-content:flex-start;gap:var(--s2) var(--s8)}
+  .pick{align-items:flex-start}
   .demo-cell{grid-area:demo;position:relative;overflow:visible;width:var(--L);height:auto;grid-template-rows:auto auto;row-gap:var(--s3);justify-items:start}
   .devbox{width:var(--L);height:var(--L)}
   /* the phone hugs the left of its cell; turning to landscape shifts it right so it stays inside the cell */
@@ -164,9 +167,12 @@ body::after{content:'';position:fixed;inset:0;pointer-events:none;z-index:-1;bac
     <div class="hl">
       <h1>photo dumps,<br> made easy</h1>
       <p class="sub">make a date-sorted reel from your photos.</p>
-      <div class="opts">
-        <button class="opt act" data-go="yearly">yearly dump</button>
-        <button class="opt act" data-go="monthly">monthly dump</button>
+      <div class="pick">
+        <p class="pk" id="pk">make your pick:</p>
+        <div class="opts" role="group" aria-labelledby="pk">
+          <button class="opt act" data-go="yearly">yearly dump</button>
+          <button class="opt act" data-go="monthly">monthly dump</button>
+        </div>
       </div>
     </div>
     <section class="demo-cell" aria-label="demo">
@@ -1000,25 +1006,31 @@ async function exportVideo() {
   blob = new Blob(chunks, { type }); blob.nameHint = base; if (blobUrl) URL.revokeObjectURL(blobUrl); blobUrl = URL.createObjectURL(blob);
   const v = $('#out'); v.onloadedmetadata = () => { if (v.duration === Infinity) { v.currentTime = 1e7; v.ontimeupdate = () => { v.ontimeupdate = null; v.currentTime = 0; v.play().catch(() => {}); }; } };
   v.src = blobUrl; $('#rc').hidden = true; v.hidden = false; v.play().catch(() => {});
-  shareMode = canShare(); $('#dl').textContent = shareMode ? 'save to photos' : 'download';
+  shareMode = canShare(); $('#dl').textContent = shareMode ? 'save to photos' : ANDROID ? 'save video' : 'download';
+  $('#dl2').textContent = 'save as file'; $('#dl2').hidden = true; if (ANDROID && shareable()) { $('#dl2').textContent = 'share'; $('#dl2').hidden = false; }
   $('#mld').hidden = true; $('#dl').disabled = false; $('#dl').focus(); fitModal(); $('#mttl').textContent = base + '.' + ext;
-  mnote(shareMode ? 'tap save to photos, then choose Save Video (iPhone) or Photos / Gallery (Android)' : ext === 'webm' ? 'saves as .webm here, use Chrome 126+ or Safari for .mp4' : '');
+  mnote(shareMode ? 'tap save to photos, then choose Save Video' : ANDROID ? 'saves to your gallery (Download album). share sends it to Google Photos or an app' : ext === 'webm' ? 'saves as .webm here, use Chrome 126+ or Safari for .mp4' : '');
 }
-// phones: the share sheet is the only way a web page can put a video in the photo gallery (it saves files to Downloads/Files, which galleries do not scan)
-function canShare() { try { return matchMedia('(pointer:coarse)').matches && !dl && !!navigator.canShare && navigator.canShare({ files: [new File([blob], 'dump.' + ext, { type: blob.type })] }); } catch (e) { return false; } }
+// iPhone: the share sheet's Save Video is the only way a web page can reach Photos (downloads go to Files).
+// Android: a plain download lands in Download/, which the media index scans, so it appears in the Gallery by itself;
+// the share sheet is offered second, for Google Photos or another app.
+const ANDROID = /Android/i.test(navigator.userAgent);
+function shareable() { try { return matchMedia('(pointer:coarse)').matches && !dl && !!navigator.canShare && navigator.canShare({ files: [new File([blob], 'dump.' + ext, { type: blob.type })] }); } catch (e) { return false; } }
+function canShare() { return !ANDROID && shareable(); }
 async function saveToPhotos() {
   const name = blob.nameHint + '.' + ext;
-  try { await navigator.share({ files: [new File([blob], name, { type: blob.type })], title: name }); mnote('if you chose Save Video, it is in your Photos now'); }
-  catch (e) { if (e && e.name === 'AbortError') return; mnote('couldn’t open the share sheet, use save as file'); $('#dl2').hidden = false; }
+  try { await navigator.share({ files: [new File([blob], name, { type: blob.type })], title: name }); mnote(ANDROID ? 'shared' : 'if you chose Save Video, it is in your Photos now'); }
+  catch (e) { if (e && e.name === 'AbortError') return; if (ANDROID) { mnote('couldn’t open the share sheet, use save video'); return; } mnote('couldn’t open the share sheet, use save as file'); $('#dl2').textContent = 'save as file'; $('#dl2').hidden = false; }
 }
 function download() { if (!blob) return; if (shareMode) { saveToPhotos(); return; } fileDownload(); }
 async function fileDownload() {
   if (!blob) return; const name = blob.nameHint + '.' + ext;
   if (dl) { try { await dl.save({ filename: name, data: blob }); mnote('saved'); } catch (e) { if (!e || e.code !== 'declined') mnote('couldn’t save: ' + ((e && (e.message || e.code)) || 'unknown error')); } return; }
-  const a = document.createElement('a'); a.href = blobUrl; a.download = name; document.body.append(a); a.click(); a.remove(); mnote('if nothing downloaded, long-press the video to save it');
+  const a = document.createElement('a'); a.href = blobUrl; a.download = name; document.body.append(a); a.click(); a.remove();
+  mnote(ANDROID ? 'saved, find it in your Gallery app (Download album) or Google Photos › Library › Download' : 'if nothing downloaded, long-press the video to save it');
 }
 document.querySelectorAll('.wc').forEach(b => b.onclick = closeModal);
-$('#close').onclick = closeModal; $('#dl').onclick = download; $('#dl2').onclick = fileDownload;
+$('#close').onclick = closeModal; $('#dl').onclick = download; $('#dl2').onclick = () => { if ($('#dl2').textContent === 'share') saveToPhotos(); else fileDownload(); };
 $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') closeModal(); });
 $('#out').onclick = e => { const v = e.currentTarget; v.paused ? v.play() : v.pause(); };
 addEventListener('keydown', e => { if (e.key !== 'Escape') return; if (!$('#modal').hidden) closeModal(); else if (S.sel) { S.sel = null; paintSel(); } });
